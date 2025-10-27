@@ -1,6 +1,6 @@
 import requests
 
-token = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJleHAiOjE3NjE2MDMzMTd9.zzJZDWn-nfyUOLl0eGyYw7HA2GVHh68JpU9YpL1T_-s"
+token = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJleHAiOjE3NjE2MDY0NTh9.3cT0p_iuE2pu6WZNWhqx2blyulWiXW_T7rPVmYEOeWM"
 headers = {"Authorization": f"Bearer {token}"}
 #data = {"name": "Exercise", "unit": "minutes", "target": 30}
 
