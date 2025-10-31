@@ -5,7 +5,7 @@ from ..database.database import get_db
 from ..database.models import User
 from passlib.context import CryptContext
 from ..utils import jwt as jwt_utils
-from fastapi.security import OAuth2PasswordBearer
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
 router = APIRouter(
 	prefix="/auth",
@@ -13,7 +13,7 @@ router = APIRouter(
 )
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/token")
+bearer = HTTPBearer()
 
 def get_password_hash(password):
 	return pwd_context.hash(password)
@@ -44,7 +44,8 @@ def login(user: schemas.UserLogin, db: Session = Depends(get_db)):
 	token = jwt_utils.create_access_token({"user_id" : db_user.id})
 	return {"access_token": token, "token_type": "bearer"}
 
-def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
+def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(bearer), db: Session = Depends(get_db)):
+	token = credentials.credentials
 	payload = jwt_utils.decode_access_token(token)
 	if payload is None or "user_id" not in payload:
 		raise HTTPException(status_code=401, detail="Invalid authentication credentials")

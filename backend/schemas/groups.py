@@ -1,0 +1,64 @@
+from pydantic import BaseModel
+from typing import List, Optional
+from backend.schemas.auth import UserOut
+
+
+# -------------------------------------------------------
+# בסיסי: יצירה / הצטרפות
+# -------------------------------------------------------
+
+class GroupCreate(BaseModel):
+    name: str
+    habit_name: str
+    habit_unit: str
+    habit_target: int
+
+
+class GroupJoin(BaseModel):
+    code: str
+
+
+# -------------------------------------------------------
+# Outputs
+# -------------------------------------------------------
+
+class GroupHabitOut(BaseModel):
+    name: str
+    unit: str
+    target: int
+
+    model_config = {
+        "from_attributes": True
+    }
+
+class GroupOut(BaseModel):
+    id: int
+    name: str
+    code: str
+    habit: GroupHabitOut
+
+    model_config = {
+        "from_attributes": True
+    }
+
+
+class GroupMemberOut(BaseModel):
+    id: int
+    user_id: int
+    group_id: int
+
+    model_config = {
+        "from_attributes": True
+    }
+
+
+class GroupDetail(BaseModel):
+    id: int
+    name: str
+    code: str
+    habit: GroupHabitOut
+    members: List[UserOut]
+
+    model_config = {
+        "from_attributes": True
+    }
