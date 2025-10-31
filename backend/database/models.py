@@ -11,6 +11,7 @@ class User(Base):
     id = Column(Integer, primary_key=True, index=True)
     email = Column(String, unique=True, index=True, nullable=False)
     hashed_password = Column(String, nullable=False)
+    name = Column(String, index=True, nullable=False)
 
     habits = relationship("Habit", back_populates="user", cascade="all, delete-orphan")
     groups = relationship("GroupMember", back_populates="user", cascade="all, delete-orphan")
@@ -51,11 +52,14 @@ class Group(Base):
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String, unique=True, nullable=False)
     code = Column(String, unique=True, nullable=False)  # קוד הצטרפות
+    admin_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+
+    habit = relationship("GroupHabit", uselist=False, back_populates="group", cascade="all, delete-orphan")
 
     members = relationship("GroupMember", back_populates="group", cascade="all, delete-orphan")
-    habits = relationship("GroupHabit", back_populates="group", cascade="all, delete-orphan")
     habit_logs = relationship("GroupHabitLog", back_populates="group", cascade="all, delete-orphan")
     notifications = relationship("Notification", back_populates="group", cascade="all, delete-orphan")
+    admin = relationship("User")  # מאפשר גישה לאובייקט המשתמש המנהל
 
 # -------------------------
 # GroupMember
@@ -75,12 +79,12 @@ class GroupMember(Base):
 class GroupHabit(Base):
     __tablename__ = "group_habits"
     id = Column(Integer, primary_key=True, index=True)
-    group_id = Column(Integer, ForeignKey("groups.id"), nullable=False)
+    group_id = Column(Integer, ForeignKey("groups.id"), unique=True, nullable=False)
     name = Column(String, nullable=False)
     unit = Column(String, nullable=False)  # time / count
     target = Column(Integer, nullable=False)
 
-    group = relationship("Group", back_populates="habits")
+    group = relationship("Group", back_populates="habit")
     logs = relationship("GroupHabitLog", back_populates="habit", cascade="all, delete-orphan")
 
 # -------------------------
