@@ -1,3 +1,4 @@
+from typing import Optional
 from pydantic import BaseModel
 
 class HabitBase(BaseModel):
@@ -7,6 +8,11 @@ class HabitBase(BaseModel):
 
 class HabitCreate(HabitBase):
     pass
+
+class HabitUpdate(BaseModel):
+    name: Optional[str] = None
+    unit: Optional[str] = None
+    target: Optional[int] = None
 
 class HabitOut(HabitBase):
     id: int

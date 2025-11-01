@@ -24,3 +24,34 @@ def create_habit( habit: schemas.HabitCreate, db: Session = Depends(get_db), cur
 def get_habit(db: Session = Depends(get_db), current_user=Depends(get_current_user)):
 	habits = db.query(Habit).filter(Habit.user_id == current_user.id).all()
 	return habits
+
+#Delete certain habit
+@router.delete("/{habit_id}")
+def delete_habit(habit_id: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+	habit = db.query(Habit).filter(Habit.id == habit_id, Habit.user_id == current_user.id).first()
+	if not habit:
+		raise HTTPException(status_code=404, detail="Habit not found")
+
+	db.delete(habit)
+	db.commit()
+	return {"message": "Habit deleted successfully"}
+
+
+#Update certain habit
+@router.put("/{habit_id}", response_model=schemas.HabitOut)
+def update_habit(habit_id: int,
+                 habit_update: schemas.HabitUpdate,
+                 db: Session = Depends(get_db),
+                 current_user=Depends(get_current_user)
+                 ):
+	habit = db.query(Habit).filter(Habit.id == habit_id, Habit.user_id == current_user.id).first()
+	if not habit:
+		raise HTTPException(status_code=404, detail="Habit not found")
+
+	for key, value in habit_update.model_dump().items():
+		if value is not None:
+			setattr(habit, key, value)
+
+	db.commit()
+	db.refresh(habit)
+	return habit
