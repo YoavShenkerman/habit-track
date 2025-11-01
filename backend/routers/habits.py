@@ -25,6 +25,19 @@ def get_habit(db: Session = Depends(get_db), current_user=Depends(get_current_us
 	habits = db.query(Habit).filter(Habit.user_id == current_user.id).all()
 	return habits
 
+# Get specific habit by id (only for the current user)
+@router.get("/{habit_id}", response_model=schemas.HabitOut)
+def get_habit_by_id(
+    habit_id: int,
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user)
+):
+	habit = db.query(Habit).filter(Habit.id == habit_id, Habit.user_id == current_user.id).first()
+	if not habit:
+		raise HTTPException(status_code=404, detail="Habit not found")
+	return habit
+
+
 #Delete certain habit
 @router.delete("/{habit_id}")
 def delete_habit(habit_id: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
