@@ -12,7 +12,7 @@ router = APIRouter(
 
 #Create new habit
 @router.post("/", response_model=schemas.HabitOut)
-def create_habit( habit: schemas.HabitCreate, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+def create_habit(habit: schemas.HabitCreate, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
 	new_habit = Habit(**habit.model_dump(), user_id=current_user.id)
 	db.add(new_habit)
 	db.commit()

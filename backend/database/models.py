@@ -1,7 +1,7 @@
-from sqlalchemy import Column, Integer, String, ForeignKey, DateTime
+from sqlalchemy import Column, Integer, String, ForeignKey, Date
 from sqlalchemy.orm import relationship
 from backend.database.database import Base
-from datetime import datetime,timezone
+from datetime import date,timezone
 
 # -------------------------
 # User
@@ -39,7 +39,7 @@ class HabitLog(Base):
     __tablename__ = "habit_logs"
     id = Column(Integer, primary_key=True, index=True)
     habit_id = Column(Integer, ForeignKey("habits.id"), nullable=False)
-    date = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    date = Column(Date, nullable=False)
     value = Column(Integer, nullable=False)
 
     habit = relationship("Habit", back_populates="logs")
@@ -97,7 +97,7 @@ class GroupHabitLog(Base):
     group_habit_id = Column(Integer, ForeignKey("group_habits.id"), nullable=False)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     value = Column(Integer, nullable=False)
-    date = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    date = Column(Date, nullable=False)
 
     group = relationship("Group", back_populates="habit_logs")
     habit = relationship("GroupHabit", back_populates="logs")
@@ -112,7 +112,7 @@ class Notification(Base):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     group_id = Column(Integer, ForeignKey("groups.id"), nullable=True)
     message = Column(String, nullable=False)
-    date = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    date = Column(Date, nullable=False)
     type = Column(String, nullable=False)  # daily_reminder / weekly_summary / group_message
 
     user = relationship("User", back_populates="notifications")

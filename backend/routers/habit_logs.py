@@ -1,0 +1,99 @@
+from datetime import date
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+from ..schemas import habit_logs as schemas
+from ..database.database import get_db
+from ..database.models import Habit, User, HabitLog
+from ..routers.auth import get_current_user
+
+router = APIRouter(
+    prefix="/habit_logs",
+    tags=["habit_logs"]
+)
+
+# Create daily log (in case there's already a log - update it)
+@router.post("/")
+def create_log(habit_log: schemas.HabitLogCreate, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+	habit = db.query(Habit).filter(
+		Habit.id == habit_log.habit_id,
+		Habit.user_id == current_user.id
+	).first()
+	if not habit:
+		raise HTTPException(status_code=404, detail="Habit not found")
+
+	log_date = habit_log.date or date.today()
+
+	existing_log = db.query(HabitLog).filter(
+		HabitLog.habit_id == habit.id,
+		HabitLog.date == log_date
+	).first()
+	if existing_log:
+		existing_log.value = habit_log.value
+		db.commit()
+		db.refresh(existing_log)
+		return existing_log
+	else:
+		new_log = HabitLog(habit_id=habit.id, value=habit_log.value, date=log_date)
+		db.add(new_log)
+		db.commit()
+		db.refresh(new_log)
+		return new_log
+
+# Get all logs for a habit
+@router.get("/{habit_id}", response_model=list[schemas.HabitLogOut])
+def get_habit_logs(habit_id: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+	habit_logs = (db.query(HabitLog)
+	              .join(Habit)
+	              .filter(HabitLog.habit_id == habit_id,
+	                      Habit.user_id == current_user.id)
+	              .all()
+	              )
+
+	return habit_logs
+
+
+# Update an existing log
+@router.put("/{habit_log_id}", response_model=schemas.HabitLogOut)
+def update_log(habit_log_id: int,
+               habit_log_update: schemas.HabitLogUpdate,
+               db: Session = Depends(get_db),
+               current_user=Depends(get_current_user)):
+	habit_log = (db.query(HabitLog).join(Habit).
+	             filter(HabitLog.id == habit_log_id, Habit.user_id == current_user.id)
+	             .first())
+	if not habit_log:
+		raise HTTPException(status_code=404, detail="HabitLog not found")
+
+	for key, value in habit_log_update.model_dump().items():
+		if value is not None:
+			setattr(habit_log, key, value)
+
+	db.commit()
+	db.refresh(habit_log)
+	return habit_log
+
+# Delete a log
+@router.delete("/{habit_log_id}")
+def delete_log(habit_log_id: int,
+               db: Session = Depends(get_db),
+               current_user=Depends(get_current_user)):
+	habit_log = (db.query(HabitLog).join(Habit)
+	             .filter(HabitLog.id == habit_log_id, Habit.user_id == current_user.id)
+	             .first())
+	if not habit_log:
+		raise HTTPException(status_code=404, detail="HabitLog not found")
+
+	db.delete(habit_log)
+	db.commit()
+	return {"message": "HabitLog deleted successfully"}
+
+# Get weekly AI summary
+@router.get("/{habit_id}/weekly_summary")
+def get_weekly_summary(habit_id: int):
+	pass
+
+# Optional: Get aggregated stats for a habit (for graphs)
+@router.get("/{habit_id}/stats")
+def get_habit_stats(habit_id: int):
+	pass
