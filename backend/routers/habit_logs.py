@@ -1,5 +1,4 @@
-from datetime import date
-
+from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from ..schemas import habit_logs as schemas
@@ -13,7 +12,7 @@ router = APIRouter(
 )
 
 # Create daily log (in case there's already a log - update it)
-@router.post("/")
+@router.post("/", response_model=schemas.HabitLogOut)
 def create_log(habit_log: schemas.HabitLogCreate, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
 	habit = db.query(Habit).filter(
 		Habit.id == habit_log.habit_id,
@@ -22,11 +21,11 @@ def create_log(habit_log: schemas.HabitLogCreate, db: Session = Depends(get_db),
 	if not habit:
 		raise HTTPException(status_code=404, detail="Habit not found")
 
-	log_date = habit_log.date or date.today()
+	log_datetime = habit_log.date or datetime.now(timezone.utc)
 
 	existing_log = db.query(HabitLog).filter(
 		HabitLog.habit_id == habit.id,
-		HabitLog.date == log_date
+		HabitLog.date == log_datetime
 	).first()
 	if existing_log:
 		existing_log.value = habit_log.value
@@ -34,7 +33,7 @@ def create_log(habit_log: schemas.HabitLogCreate, db: Session = Depends(get_db),
 		db.refresh(existing_log)
 		return existing_log
 	else:
-		new_log = HabitLog(habit_id=habit.id, value=habit_log.value, date=log_date)
+		new_log = HabitLog(habit_id=habit.id, value=habit_log.value, date=log_datetime)
 		db.add(new_log)
 		db.commit()
 		db.refresh(new_log)
@@ -47,6 +46,7 @@ def get_habit_logs(habit_id: int, db: Session = Depends(get_db), current_user=De
 	              .join(Habit)
 	              .filter(HabitLog.habit_id == habit_id,
 	                      Habit.user_id == current_user.id)
+	              .order_by(HabitLog.date.asc())
 	              .all()
 	              )
 
@@ -59,14 +59,17 @@ def update_log(habit_log_id: int,
                habit_log_update: schemas.HabitLogUpdate,
                db: Session = Depends(get_db),
                current_user=Depends(get_current_user)):
-	habit_log = (db.query(HabitLog).join(Habit).
-	             filter(HabitLog.id == habit_log_id, Habit.user_id == current_user.id)
+	habit_log = (db.query(HabitLog)
+	             .join(Habit)
+	             .filter(HabitLog.id == habit_log_id, Habit.user_id == current_user.id)
 	             .first())
 	if not habit_log:
 		raise HTTPException(status_code=404, detail="HabitLog not found")
 
 	for key, value in habit_log_update.model_dump().items():
 		if value is not None:
+			if key == "value" and value <= 0:
+				raise HTTPException(status_code=400, detail="Value must be positive")
 			setattr(habit_log, key, value)
 
 	db.commit()
@@ -78,7 +81,8 @@ def update_log(habit_log_id: int,
 def delete_log(habit_log_id: int,
                db: Session = Depends(get_db),
                current_user=Depends(get_current_user)):
-	habit_log = (db.query(HabitLog).join(Habit)
+	habit_log = (db.query(HabitLog)
+	             .join(Habit)
 	             .filter(HabitLog.id == habit_log_id, Habit.user_id == current_user.id)
 	             .first())
 	if not habit_log:

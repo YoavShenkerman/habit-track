@@ -13,6 +13,11 @@ router = APIRouter(
 #Create new habit
 @router.post("/", response_model=schemas.HabitOut)
 def create_habit(habit: schemas.HabitCreate, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+	existing = db.query(Habit).filter(Habit.user_id == current_user.id,
+	                                  Habit.name == habit.name).first()
+	if existing:
+		raise HTTPException(status_code=400, detail="Habit with this name already exists")
+
 	new_habit = Habit(**habit.model_dump(), user_id=current_user.id)
 	db.add(new_habit)
 	db.commit()
@@ -22,7 +27,8 @@ def create_habit(habit: schemas.HabitCreate, db: Session = Depends(get_db), curr
 #Get all habits of certain user
 @router.get("/", response_model=list[schemas.HabitOut])
 def get_habit(db: Session = Depends(get_db), current_user=Depends(get_current_user)):
-	habits = db.query(Habit).filter(Habit.user_id == current_user.id).all()
+	habits = (db.query(Habit).filter(Habit.user_id == current_user.id)
+	          .order_by(Habit.created_at.desc()).all())
 	return habits
 
 # Get specific habit by id (only for the current user)
@@ -63,6 +69,16 @@ def update_habit(habit_id: int,
 
 	for key, value in habit_update.model_dump().items():
 		if value is not None:
+			if key == "name":
+				existing = db.query(Habit).filter(Habit.user_id == current_user.id,
+				                                  Habit.name == value,
+				                                  Habit.id != habit.id).first()
+				if existing:
+					raise HTTPException(status_code=400, detail="Habit with this name already exists")
+			if key == "unit" and value not in ["time", "count"]:
+				raise HTTPException(status_code=400, detail="Unit must be 'time' or 'count'")
+			if key == "target" and value <= 0:
+				raise HTTPException(status_code=400, detail="Target must be positive")
 			setattr(habit, key, value)
 
 	db.commit()

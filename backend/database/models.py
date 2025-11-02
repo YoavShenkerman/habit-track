@@ -1,7 +1,16 @@
-from sqlalchemy import Column, Integer, String, ForeignKey, Date
+from sqlalchemy import Column, Integer, String, ForeignKey, Date, DateTime, Enum
 from sqlalchemy.orm import relationship
+from sqlalchemy.sql import func
 from backend.database.database import Base
-from datetime import date,timezone
+import enum
+
+# -------------------------
+# Enum Types
+# -------------------------
+class NotificationType(enum.Enum):
+    daily_reminder = "daily_reminder"
+    weekly_summary = "weekly_summary"
+    group_message = "group_message"
 
 # -------------------------
 # User
@@ -12,6 +21,9 @@ class User(Base):
     email = Column(String, unique=True, index=True, nullable=False)
     hashed_password = Column(String, nullable=False)
     name = Column(String, index=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+
 
     habits = relationship("Habit", back_populates="user", cascade="all, delete-orphan")
     groups = relationship("GroupMember", back_populates="user", cascade="all, delete-orphan")
@@ -28,6 +40,8 @@ class Habit(Base):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     unit = Column(String, nullable=False)  # time / count
     target = Column(Integer, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
     user = relationship("User", back_populates="habits")
     logs = relationship("HabitLog", back_populates="habit", cascade="all, delete-orphan")
@@ -39,8 +53,10 @@ class HabitLog(Base):
     __tablename__ = "habit_logs"
     id = Column(Integer, primary_key=True, index=True)
     habit_id = Column(Integer, ForeignKey("habits.id"), nullable=False)
-    date = Column(Date, nullable=False)
+    date = Column(DateTime, nullable=False)
     value = Column(Integer, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
     habit = relationship("Habit", back_populates="logs")
 
@@ -53,6 +69,8 @@ class Group(Base):
     name = Column(String, unique=True, nullable=False)
     code = Column(String, unique=True, nullable=False)  # קוד הצטרפות
     admin_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
     habit = relationship("GroupHabit", uselist=False, back_populates="group", cascade="all, delete-orphan")
 
@@ -69,6 +87,7 @@ class GroupMember(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     group_id = Column(Integer, ForeignKey("groups.id"), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     user = relationship("User", back_populates="groups")
     group = relationship("Group", back_populates="members")
@@ -83,6 +102,8 @@ class GroupHabit(Base):
     name = Column(String, nullable=False)
     unit = Column(String, nullable=False)  # time / count
     target = Column(Integer, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
     group = relationship("Group", back_populates="habit")
     logs = relationship("GroupHabitLog", back_populates="habit", cascade="all, delete-orphan")
@@ -97,7 +118,9 @@ class GroupHabitLog(Base):
     group_habit_id = Column(Integer, ForeignKey("group_habits.id"), nullable=False)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     value = Column(Integer, nullable=False)
-    date = Column(Date, nullable=False)
+    date = Column(DateTime, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
     group = relationship("Group", back_populates="habit_logs")
     habit = relationship("GroupHabit", back_populates="logs")
@@ -112,8 +135,9 @@ class Notification(Base):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     group_id = Column(Integer, ForeignKey("groups.id"), nullable=True)
     message = Column(String, nullable=False)
-    date = Column(Date, nullable=False)
-    type = Column(String, nullable=False)  # daily_reminder / weekly_summary / group_message
+    date = Column(DateTime, nullable=False)
+    type = Column(Enum(NotificationType), nullable=False)  # daily_reminder / weekly_summary / group_message
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     user = relationship("User", back_populates="notifications")
     group = relationship("Group", back_populates="notifications")

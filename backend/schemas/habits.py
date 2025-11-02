@@ -1,5 +1,6 @@
 from typing import Optional
 from pydantic import BaseModel
+from datetime import datetime
 
 class HabitBase(BaseModel):
     name: str
@@ -17,6 +18,8 @@ class HabitUpdate(BaseModel):
 class HabitOut(HabitBase):
     id: int
     user_id: int
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
 
     model_config = {
         "from_attributes": True

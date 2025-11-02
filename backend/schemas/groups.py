@@ -1,6 +1,8 @@
 from pydantic import BaseModel
 from typing import List, Optional
 from backend.schemas.auth import UserOut
+from datetime import datetime
+
 
 
 # -------------------------------------------------------
@@ -26,6 +28,8 @@ class GroupHabitOut(BaseModel):
     name: str
     unit: str
     target: int
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
 
     model_config = {
         "from_attributes": True
@@ -36,6 +40,8 @@ class GroupOut(BaseModel):
     name: str
     code: str
     habit: GroupHabitOut
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
 
     model_config = {
         "from_attributes": True
@@ -46,6 +52,7 @@ class GroupMemberOut(BaseModel):
     id: int
     user_id: int
     group_id: int
+    created_at: Optional[datetime] = None
 
     model_config = {
         "from_attributes": True
@@ -58,6 +65,8 @@ class GroupDetail(BaseModel):
     code: str
     habit: GroupHabitOut
     members: List[UserOut]
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
 
     model_config = {
         "from_attributes": True

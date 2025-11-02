@@ -23,8 +23,7 @@ def create_group(
 
     new_group = Group(name=group.name, code=join_code, admin_id=current_user.id)
     db.add(new_group)
-    db.commit()
-    db.refresh(new_group)
+    db.flush()
 
     # create the single group habit
     group_habit = GroupHabit(
@@ -34,24 +33,23 @@ def create_group(
 	    target=group.habit_target
     )
     db.add(group_habit)
-    db.commit()
-    db.refresh(group_habit)
+    db.flush()
 
     # assign habit to group (one-to-one)
     new_group.habit = group_habit
-    db.commit()
-    db.refresh(new_group)
 
     # add the creator as a member
     group_member = GroupMember(user_id=current_user.id, group_id=new_group.id)
     db.add(group_member)
+
     db.commit()
+    db.refresh(new_group)
 
     return new_group
 
 
 # Join existing group by code
-@router.post("/join", response_model=schemas.GroupOut)
+@router.post("/join", response_model=schemas.GroupDetail)
 def join_group(
     data: schemas.GroupJoin,
     db: Session = Depends(get_db),
@@ -72,7 +70,21 @@ def join_group(
     new_member = GroupMember(user_id=current_user.id, group_id=group.id)
     db.add(new_member)
     db.commit()
-    return group
+
+    members = (
+        db.query(User)
+        .join(GroupMember, User.id == GroupMember.user_id)
+        .filter(GroupMember.group_id == group.id)
+        .all()
+    )
+
+    return schemas.GroupDetail(
+        id=group.id,
+        name=group.name,
+        code=group.code,
+        habit=group.habit,
+        members=members
+    )
 
 
 # Get all groups of current user
