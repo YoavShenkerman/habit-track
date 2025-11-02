@@ -128,16 +128,21 @@ def get_weekly_summary(habit_id: int, db: Session = Depends(get_db), current_use
 	
 	if not logs: 
 		raise HTTPException(status_code=404, detail="No logs found for the past week")
-	
+
 	values = [log.value for log in logs]
 	avg_val = sum(values) / len(values)
 	success_days = sum(1 for v in values if v >= habit.target)
+	log_days = sum(1 for v in values)
+	log_rate = log_days / habit.frequency_per_week
 	success_rate = success_days / habit.frequency_per_week
 	tmp_streak = habit.streak
 
-	if success_rate < 1:
+	if log_rate < 1:
 		habit.streak = 0
-		db.commit()
+	else:
+		habit.streak += 1
+
+	db.commit()
 
 	logs_text = "\n".join([f"{log.date.date()}: {log.value}" for log in logs])
 	prompt = f"""
@@ -152,6 +157,8 @@ def get_weekly_summary(habit_id: int, db: Session = Depends(get_db), current_use
 	- Average value: {avg_val:.2f}
 	- Success days this week: {success_days}
 	- Success rate: {success_rate:.2%}
+	- Log days this week: {log_days}
+	- Log rate: {log_rate:.2%}
 	- Current streak: {tmp_streak}
 
 	Please provide a concise, friendly summary for {current_user.name} and include actionable recommendations. 
@@ -160,7 +167,7 @@ def get_weekly_summary(habit_id: int, db: Session = Depends(get_db), current_use
 	- Increase frequency, duration, or amount
 	- Decrease frequency, duration, or amount
 	
-	Base your suggestions on the success rate, current streak, and weekly log values.
+	Base your suggestions on the log rate, success rate, current streak, and weekly log values.
 	"""
 
 	try:
@@ -190,10 +197,6 @@ def get_weekly_summary(habit_id: int, db: Session = Depends(get_db), current_use
 		"streak": habit.streak,
 		"ai_summary": ai_summary
 	}
-
-
-	
-	
 
 
 # Optional: Get aggregated stats for a habit (for graphs)

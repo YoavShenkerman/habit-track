@@ -38,7 +38,6 @@ def create_log(habit_log: schemas.HabitLogCreate, db: Session = Depends(get_db),
 	else:
 		new_log = HabitLog(habit_id=habit.id, value=habit_log.value, date=log_datetime)
 		db.add(new_log)
-		habit.streak = (habit.streak or 0) + 1
 		db.commit()
 		db.refresh(new_log)
 		db.refresh(habit)
@@ -97,19 +96,28 @@ def delete_log(habit_log_id: int,
 	now = datetime.now(timezone.utc)
 	days_to_sunday = (now.weekday() + 1) % 7
 	week_start = (now - timedelta(days=days_to_sunday)).replace(hour=0, minute=0, second=0, microsecond=0)
+	two_weeks_ago = week_start - timedelta(days=7)
 	week_end = week_start + timedelta(days=6, hours=23, minutes=59, seconds=59)
-
-	if week_start <= habit_log.date <= week_end:
-		habit.streak = max((habit.streak or 0) - 1, 0)
-	else:
-		logs_this_week = db.query(HabitLog).filter(
-			HabitLog.habit_id == habit.id,
-			HabitLog.date >= week_start,
-			HabitLog.date <= week_end
-		).count()
-		habit.streak = logs_this_week
 
 	db.delete(habit_log)
 	db.commit()
-	return {"message": "HabitLog deleted successfully"}
+
+	if two_weeks_ago <= habit_log.date <= week_start:
+		logs_count = db.query(HabitLog).filter(
+			HabitLog.habit_id == habit.id,
+			HabitLog.date >= two_weeks_ago,
+			HabitLog.date <= week_start
+		).order_by(HabitLog.date.asc()).count()
+		if logs_count >= habit.frequency_per_week:
+			habit.streak = 1
+		else:
+			habit.streak = 0
+	else:
+		habit.streak = 0
+		db.commit()
+		return {"message": "Old HabitLog deleted (older than 2 weeks) — streak reset.", "streak": habit.streak}
+
+	db.commit()
+
+	return {"message": "HabitLog deleted successfully", "streak": habit.streak}
 
