@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from ..schemas import habit_logs as schemas
@@ -38,8 +38,10 @@ def create_log(habit_log: schemas.HabitLogCreate, db: Session = Depends(get_db),
 	else:
 		new_log = HabitLog(habit_id=habit.id, value=habit_log.value, date=log_datetime)
 		db.add(new_log)
+		habit.streak = (habit.streak or 0) + 1
 		db.commit()
 		db.refresh(new_log)
+		db.refresh(habit)
 		return new_log
 
 # Get all logs for a habit
@@ -91,16 +93,23 @@ def delete_log(habit_log_id: int,
 	if not habit_log:
 		raise HTTPException(status_code=404, detail="HabitLog not found")
 
+	habit = habit_log.habit
+	now = datetime.now(timezone.utc)
+	days_to_sunday = (now.weekday() + 1) % 7
+	week_start = (now - timedelta(days=days_to_sunday)).replace(hour=0, minute=0, second=0, microsecond=0)
+	week_end = week_start + timedelta(days=6, hours=23, minutes=59, seconds=59)
+
+	if week_start <= habit_log.date <= week_end:
+		habit.streak = max((habit.streak or 0) - 1, 0)
+	else:
+		logs_this_week = db.query(HabitLog).filter(
+			HabitLog.habit_id == habit.id,
+			HabitLog.date >= week_start,
+			HabitLog.date <= week_end
+		).count()
+		habit.streak = logs_this_week
+
 	db.delete(habit_log)
 	db.commit()
 	return {"message": "HabitLog deleted successfully"}
 
-# Get weekly AI summary
-@router.get("/{habit_id}/weekly_summary")
-def get_weekly_summary(habit_id: int):
-	pass
-
-# Optional: Get aggregated stats for a habit (for graphs)
-@router.get("/{habit_id}/stats")
-def get_habit_stats(habit_id: int):
-	pass

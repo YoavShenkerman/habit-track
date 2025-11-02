@@ -14,6 +14,8 @@ class GroupCreate(BaseModel):
     habit_name: str
     habit_unit: str
     habit_target: int
+    habit_frequency_per_week: Optional[int] = None
+
 
 
 class GroupJoin(BaseModel):
@@ -28,6 +30,7 @@ class GroupHabitOut(BaseModel):
     name: str
     unit: str
     target: int
+    habit_frequency_per_week: Optional[int] = None
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
@@ -52,6 +55,7 @@ class GroupMemberOut(BaseModel):
     id: int
     user_id: int
     group_id: int
+    streak: int
     created_at: Optional[datetime] = None
 
     model_config = {
@@ -81,6 +85,8 @@ class GroupHabitUpdate(BaseModel):
     name: Optional[str] = None
     unit: Optional[str] = None
     target: Optional[int] = None
+    frequency_per_week: Optional[int] = None
+
 
 class GroupUpdate(BaseModel):
     name: Optional[str] = None

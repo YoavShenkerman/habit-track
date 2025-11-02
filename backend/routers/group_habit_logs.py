@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from ..schemas import group_habit_logs as schemas
@@ -52,6 +52,7 @@ def create_group_log(log: schemas.GroupHabitLogCreate, db: Session = Depends(get
         date=log_datetime
     )
     db.add(new_log)
+    membership.streak = (membership.streak or 0) + 1
     db.commit()
     db.refresh(new_log)
     return new_log
@@ -105,6 +106,29 @@ def delete_group_log(log_id: int, db: Session = Depends(get_db), current_user: U
            .first())
     if not log:
         raise HTTPException(status_code=404, detail="GroupHabitLog not found")
+
+    membership = db.query(GroupMember).filter(
+        GroupMember.group_id == log.group_id,
+        GroupMember.user_id == current_user.id
+    ).first()
+    if not membership:
+        raise HTTPException(status_code=404, detail="Membership not found")
+
+    now = datetime.now(timezone.utc)
+    days_to_sunday = (now.weekday() + 1) % 7
+    week_start = (now - timedelta(days=days_to_sunday)).replace(hour=0, minute=0, second=0, microsecond=0)
+    week_end = week_start + timedelta(days=6, hours=23, minutes=59, seconds=59)
+
+    if week_start <= log.date <= week_end:
+         membership.streak = max((membership.streak or 0) - 1, 0)
+    else:
+        logs_this_week = db.query(GroupHabitLog).filter(
+            GroupHabitLog.group_habit_id == log.group_habit_id,
+            GroupHabitLog.user_id == current_user.id,
+            GroupHabitLog.date >= week_start,
+            GroupHabitLog.date <= week_end
+        ).count()
+        membership.streak = logs_this_week
 
     db.delete(log)
     db.commit()

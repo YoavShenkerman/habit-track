@@ -30,6 +30,8 @@ def create_group(
         raise HTTPException(status_code=400, detail="Unit must be 'time' or 'count'")
     if group.habit_target <= 0:
         raise HTTPException(status_code=400, detail="Target must be positive")
+    if group.habit_frequency_per_week < 1 or group.habit_frequency_per_week > 7:
+        raise HTTPException(status_code=400, detail="Frequency must be between 1 and 7")
 
     # create unique join code
     join_code = generate_unique_code(db)
@@ -219,6 +221,10 @@ def update_group(group_id: int, group_update: schemas.GroupUpdate, db: Session =
                 if group_update.habit.target <= 0:
                     raise HTTPException(status_code=400, detail="Target must be positive")
                 group_habit.target = group_update.habit.target
+            if group_update.habit.frequency_per_week is not None:
+                if group_update.habit.frequency_per_week < 1 or group_update.habit.frequency_per_week > 7:
+                    raise HTTPException(status_code=400, detail="Frequency must be between 1 and 7")
+                group_habit.frequency_per_week = group_update.habit.frequency_per_week
 
     db.commit()
     db.refresh(group)

@@ -1,14 +1,22 @@
+import os
+from datetime import datetime, timezone, timedelta
+from google import genai
 from fastapi import APIRouter, Depends, HTTPException
+from dotenv import load_dotenv
 from sqlalchemy.orm import Session
 from ..schemas import habits as schemas
 from ..database.database import get_db
-from ..database.models import Habit, User
+from ..database.models import Habit, User, HabitLog
 from ..routers.auth import get_current_user
 
 router = APIRouter(
 	prefix="/habits",
 	tags=["habits"]
 )
+
+dotenv_path = os.path.join(os.path.dirname(__file__), ".env")
+load_dotenv(dotenv_path)
+client = genai.Client()
 
 #Create new habit
 @router.post("/", response_model=schemas.HabitOut)
@@ -23,6 +31,9 @@ def create_habit(habit: schemas.HabitCreate, db: Session = Depends(get_db), curr
 
 	if habit.target <= 0:
 		raise HTTPException(status_code=400, detail="Target must be positive")
+
+	if habit.frequency_per_week < 1 or habit.frequency_per_week > 7:
+		raise HTTPException(status_code=400, detail="Frequency must be between 1 and 7")
 
 	new_habit = Habit(**habit.model_dump(), user_id=current_user.id)
 	db.add(new_habit)
@@ -85,8 +96,107 @@ def update_habit(habit_id: int,
 				raise HTTPException(status_code=400, detail="Unit must be 'time' or 'count'")
 			if key == "target" and value <= 0:
 				raise HTTPException(status_code=400, detail="Target must be positive")
+			if key == "frequency_per_week" and (value < 1 or value > 7):
+				raise HTTPException(status_code=400, detail="Frequency must be between 1 and 7")
 			setattr(habit, key, value)
 
 	db.commit()
 	db.refresh(habit)
 	return habit
+
+
+# Get weekly AI summary
+@router.get("/{habit_id}/weekly_summary")
+def get_weekly_summary(habit_id: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+	habit = db.query(Habit).filter(
+		Habit.id == habit_id,
+		Habit.user_id == current_user.id
+	).first()
+	if not habit:
+		raise HTTPException(status_code=404, detail="Habit not found")
+
+	now = datetime.now(timezone.utc)
+	days_to_sunday = (now.weekday() + 1) % 7
+	week_start = (now - timedelta(days=days_to_sunday)).replace(hour=0, minute=0, second=0, microsecond=0)
+	week_end = week_start + timedelta(days=6, hours=23, minutes=59, seconds=59)
+	
+	logs = db.query(HabitLog).filter(
+		HabitLog.habit_id == habit_id,
+		HabitLog.date >= week_start,
+		HabitLog.date <= week_end
+	).order_by(HabitLog.date.asc()).all()
+	
+	if not logs: 
+		raise HTTPException(status_code=404, detail="No logs found for the past week")
+	
+	values = [log.value for log in logs]
+	avg_val = sum(values) / len(values)
+	success_days = sum(1 for v in values if v >= habit.target)
+	success_rate = success_days / habit.frequency_per_week
+	tmp_streak = habit.streak
+
+	if success_rate < 1:
+		habit.streak = 0
+		db.commit()
+
+	logs_text = "\n".join([f"{log.date.date()}: {log.value}" for log in logs])
+	prompt = f"""
+	Habit: {habit.name}
+	User: {current_user.name}
+	Unit: {habit.unit}
+	Target: {habit.target}
+	Logs this week:
+	{logs_text}
+
+	Summary statistics:
+	- Average value: {avg_val:.2f}
+	- Success days this week: {success_days}
+	- Success rate: {success_rate:.2%}
+	- Current streak: {tmp_streak}
+
+	Please provide a concise, friendly summary for {current_user.name} and include actionable recommendations. 
+	Specifically, advise whether the user should:
+	- Continue the habit as is
+	- Increase frequency, duration, or amount
+	- Decrease frequency, duration, or amount
+	
+	Base your suggestions on the success rate, current streak, and weekly log values.
+	"""
+
+	try:
+		response = client.models.generate_content(
+			model="gemini-2.5-pro",
+			contents = prompt
+		)
+		ai_summary = response.text
+
+		while "**" in ai_summary:
+			ai_summary = ai_summary.replace("**","")
+		while "\n\n" in ai_summary:
+			ai_summary = ai_summary.replace("\n\n","\n")
+	except Exception as e:
+		raise HTTPException(status_code=500, detail=f"Gemini API error: {e}")
+
+	return {
+		"habit_id": habit.id,
+		"habit_name": habit.name,
+		"unit": habit.unit,
+		"target": habit.target,
+		"logs": [{"date": log.date, "value": log.value} for log in logs],
+		"values": values,
+		"avg_value": avg_val,
+		"success_days": success_days,
+		"success_rate": success_rate,
+		"streak": habit.streak,
+		"ai_summary": ai_summary
+	}
+
+
+	
+	
+
+
+# Optional: Get aggregated stats for a habit (for graphs)
+@router.get("/{habit_id}/stats")
+def get_habit_stats(habit_id: int):
+	pass

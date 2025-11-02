@@ -40,6 +40,8 @@ class Habit(Base):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     unit = Column(String, nullable=False)  # time / count
     target = Column(Integer, nullable=False)
+    frequency_per_week = Column(Integer, nullable=False, default=7)
+    streak = Column(Integer, nullable=False, default=0)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
@@ -87,6 +89,7 @@ class GroupMember(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     group_id = Column(Integer, ForeignKey("groups.id"), nullable=False)
+    streak = Column(Integer, nullable=False, default=0)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     user = relationship("User", back_populates="groups")
@@ -101,6 +104,7 @@ class GroupHabit(Base):
     group_id = Column(Integer, ForeignKey("groups.id"), unique=True, nullable=False)
     name = Column(String, nullable=False)
     unit = Column(String, nullable=False)  # time / count
+    frequency_per_week = Column(Integer, nullable=False, default=7)
     target = Column(Integer, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
