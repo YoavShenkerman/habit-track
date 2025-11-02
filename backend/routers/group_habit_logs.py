@@ -52,7 +52,6 @@ def create_group_log(log: schemas.GroupHabitLogCreate, db: Session = Depends(get
         date=log_datetime
     )
     db.add(new_log)
-    membership.streak = (membership.streak or 0) + 1
     db.commit()
     db.refresh(new_log)
     return new_log
@@ -114,22 +113,36 @@ def delete_group_log(log_id: int, db: Session = Depends(get_db), current_user: U
     if not membership:
         raise HTTPException(status_code=404, detail="Membership not found")
 
+    group_habit = db.query(GroupHabit).filter(GroupHabit.id == log.group_habit_id).first()
+
     now = datetime.now(timezone.utc)
     days_to_sunday = (now.weekday() + 1) % 7
     week_start = (now - timedelta(days=days_to_sunday)).replace(hour=0, minute=0, second=0, microsecond=0)
-    week_end = week_start + timedelta(days=6, hours=23, minutes=59, seconds=59)
-
-    if week_start <= log.date <= week_end:
-         membership.streak = max((membership.streak or 0) - 1, 0)
-    else:
-        logs_this_week = db.query(GroupHabitLog).filter(
-            GroupHabitLog.group_habit_id == log.group_habit_id,
-            GroupHabitLog.user_id == current_user.id,
-            GroupHabitLog.date >= week_start,
-            GroupHabitLog.date <= week_end
-        ).count()
-        membership.streak = logs_this_week
+    two_weeks_ago = week_start - timedelta(days=7)
 
     db.delete(log)
     db.commit()
-    return {"message": "GroupHabitLog deleted successfully"}
+    if two_weeks_ago <= log.date <= week_start:
+         logs_count = db.query(GroupHabitLog).filter(
+             GroupHabitLog.group_habit_id == group_habit.id,
+             GroupHabitLog.user_id == current_user.id,
+             GroupHabitLog.date >= two_weeks_ago,
+             GroupHabitLog.date <= week_start
+         ).count()
+         if logs_count >= group_habit.frequency_per_week:
+             membership.streak = 1
+         else:
+             membership.streak = 0
+             db.commit()
+             return {"message": "Old GroupHabitLog deleted - streak reset.",
+                     "streak": membership.streak}
+
+
+    else:
+        membership.streak = 0
+        db.commit()
+        return {"message": "Old GroupHabitLog deleted (older than 2 weeks) - streak reset.", "streak": membership.streak}
+
+    db.commit()
+
+    return {"message": "GroupHabitLog deleted successfully", "streak": membership.streak}

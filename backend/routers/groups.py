@@ -1,15 +1,24 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from ..database.database import get_db
-from ..database.models import Group, GroupMember, User, GroupHabit
+from ..database.models import Group, GroupMember, User, GroupHabit, GroupHabitLog
 from ..schemas import groups as schemas
 from ..routers.auth import get_current_user
 import uuid
+import os
+from google import genai
+from dotenv import load_dotenv
+from datetime import datetime, timezone, timedelta
+
 
 router = APIRouter(
     prefix="/groups",
     tags=["groups"]
 )
+
+dotenv_path = os.path.join(os.path.dirname(__file__), ".env")
+load_dotenv(dotenv_path)
+client = genai.Client()
 
 def generate_unique_code(db: Session):
     while True:
@@ -45,7 +54,8 @@ def create_group(
 	    group_id=new_group.id,
 	    name=group.habit_name,
 	    unit=group.habit_unit,
-	    target=group.habit_target
+	    target=group.habit_target,
+        frequency_per_week=group.habit_frequency_per_week
     )
     db.add(group_habit)
     db.flush()
@@ -332,4 +342,108 @@ def remove_member(
     return {"message": f"{removed_user.name} removed from the group successfully"}
 
 
+# Get weekly AI summary for a group member
+@router.get("/{group_id}/members/{member_id}/weekly_summary")
+def get_group_member_weekly_summary(
+        group_id: int,
+        db: Session = Depends(get_db),
+        current_user: User = Depends(get_current_user)
+):
+
+    membership = db.query(GroupMember).filter(
+        GroupMember.group_id == group_id,
+        GroupMember.user_id == current_user.id
+    ).first()
+    if not membership:
+        raise HTTPException(status_code=404, detail="Membership not found")
+
+    group_habit = db.query(GroupHabit).filter(GroupHabit.group_id == group_id).first()
+    if not group_habit:
+        raise HTTPException(status_code=404, detail="Group habit not found")
+
+    now = datetime.now(timezone.utc)
+    days_to_sunday = (now.weekday() + 1) % 7
+    week_start = (now - timedelta(days=days_to_sunday)).replace(hour=0, minute=0, second=0, microsecond=0)
+    week_end = week_start + timedelta(days=6, hours=23, minutes=59, seconds=59)
+
+    logs = db.query(GroupHabitLog).filter(
+        GroupHabitLog.group_habit_id == group_habit.id,
+        GroupHabitLog.user_id == current_user.id,
+        GroupHabitLog.date >= week_start,
+        GroupHabitLog.date <= week_end
+    ).order_by(GroupHabitLog.date.asc()).all()
+
+    if not logs:
+        raise HTTPException(status_code=404, detail="No logs found for the past week")
+
+    values = [log.value for log in logs]
+    avg_val = sum(values) / len(values)
+    success_days = sum(1 for v in values if v >= group_habit.target)
+    log_days = len(values)
+    log_rate = log_days / group_habit.frequency_per_week
+    success_rate = success_days / group_habit.frequency_per_week
+    tmp_streak = membership.streak
+
+    if log_rate < 1:
+        membership.streak = 0
+    else:
+        membership.streak += 1
+
+    db.commit()
+
+    logs_text = "\n".join([f"{log.date.date()}: {log.value}" for log in logs])
+    prompt = f"""
+    Group Habit: {group_habit.name}
+    Member: {current_user.name}
+    Unit: {group_habit.unit}
+    Target: {group_habit.target}
+    Logs this week:
+    {logs_text}
+
+    Summary statistics:
+    - Average value: {avg_val:.2f}
+    - Success days this week: {success_days}
+    - Success rate: {success_rate:.2%}
+    - Log days this week: {log_days}
+    - Log rate: {log_rate:.2%}
+    - Current streak: {tmp_streak}
+
+    Please provide a concise, friendly summary for {current_user.name} and include actionable recommendations. 
+    Specifically, advise whether the member should:
+    - Continue the habit as is
+    - Increase frequency, duration, or amount
+    - Decrease frequency, duration, or amount
+
+    Base your suggestions on the log rate, success rate, current streak, and weekly log values.
+    """
+
+    try:
+        response = client.models.generate_content(
+            model="gemini-2.5-pro",
+            contents=prompt
+        )
+        ai_summary = response.text
+
+        while "**" in ai_summary:
+            ai_summary = ai_summary.replace("**", "")
+        while "\n\n" in ai_summary:
+            ai_summary = ai_summary.replace("\n\n", "\n")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Gemini API error: {e}")
+
+    return {
+        "group_id": group_id,
+        "member_id": current_user.id,
+        "member_name": current_user.name,
+        "habit_name": group_habit.name,
+        "unit": group_habit.unit,
+        "target": group_habit.target,
+        "logs": [{"date": log.date, "value": log.value} for log in logs],
+        "values": values,
+        "avg_value": avg_val,
+        "success_days": success_days,
+        "success_rate": success_rate,
+        "streak": membership.streak,
+        "ai_summary": ai_summary
+    }
 

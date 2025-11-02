@@ -97,7 +97,6 @@ def delete_log(habit_log_id: int,
 	days_to_sunday = (now.weekday() + 1) % 7
 	week_start = (now - timedelta(days=days_to_sunday)).replace(hour=0, minute=0, second=0, microsecond=0)
 	two_weeks_ago = week_start - timedelta(days=7)
-	week_end = week_start + timedelta(days=6, hours=23, minutes=59, seconds=59)
 
 	db.delete(habit_log)
 	db.commit()
@@ -112,6 +111,9 @@ def delete_log(habit_log_id: int,
 			habit.streak = 1
 		else:
 			habit.streak = 0
+			db.commit()
+			return {"message": "Old GroupHabitLog deleted - streak reset.",
+			        "streak": habit.streak}
 	else:
 		habit.streak = 0
 		db.commit()
