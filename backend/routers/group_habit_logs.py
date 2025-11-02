@@ -79,7 +79,7 @@ def get_group_logs(group_id: int, db: Session = Depends(get_db), current_user: U
 def update_group_log(log_id: int, log_update: schemas.GroupHabitLogUpdate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     log = (db.query(GroupHabitLog)
            .join(GroupHabit)
-           .join(GroupMember, GroupMember.user_id == current_user.id)
+           .join(GroupMember, (GroupMember.user_id == current_user.id) & (GroupMember.user_id == current_user.id))
            .filter(GroupHabitLog.id == log_id)
            .first())
     if not log:
@@ -100,7 +100,7 @@ def update_group_log(log_id: int, log_update: schemas.GroupHabitLogUpdate, db: S
 def delete_group_log(log_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     log = (db.query(GroupHabitLog)
            .join(GroupHabit)
-           .join(GroupMember, GroupMember.user_id == current_user.id)
+           .join(GroupMember, (GroupMember.user_id == current_user.id) & (GroupMember.user_id == current_user.id))
            .filter(GroupHabitLog.id == log_id)
            .first())
     if not log:

@@ -118,6 +118,13 @@ def get_user_groups(
 # Get group details (with members and habit)
 @router.get("/{group_id}", response_model=schemas.GroupDetail)
 def get_group_detail(group_id: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+    membership = db.query(GroupMember).filter(
+        GroupMember.group_id == group_id,
+        GroupMember.user_id == current_user.id
+    ).first()
+    if not membership:
+        raise HTTPException(status_code=403, detail="User is not a member of this group")
+
     group = db.query(Group).filter(Group.id == group_id).first()
     if not group:
         raise HTTPException(status_code=404, detail="Group not found")
@@ -230,6 +237,13 @@ def update_group(group_id: int, group_update: schemas.GroupUpdate, db: Session =
 # Get all group members
 @router.get("/{group_id}/members", response_model=list[schemas.UserOut])
 def get_group_members(group_id: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+    membership = db.query(GroupMember).filter(
+        GroupMember.group_id == group_id,
+        GroupMember.user_id == current_user.id
+    ).first()
+    if not membership:
+        raise HTTPException(status_code=403, detail="User is not a member of this group")
+
     group = db.query(Group).filter(Group.id == group_id).first()
     if not group:
         raise HTTPException(status_code=404, detail="Group not found")
