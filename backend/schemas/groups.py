@@ -71,3 +71,24 @@ class GroupDetail(BaseModel):
     model_config = {
         "from_attributes": True
     }
+
+
+# -------------------------------------------------------
+# Update Group
+# -------------------------------------------------------
+
+class GroupHabitUpdate(BaseModel):
+    name: Optional[str] = None
+    unit: Optional[str] = None
+    target: Optional[int] = None
+
+class GroupUpdate(BaseModel):
+    name: Optional[str] = None
+    habit: Optional[GroupHabitUpdate] = None
+
+class ChangeAdminRequest(BaseModel):
+    new_admin_id: int
+
+class RemoveMemberRequest(BaseModel):
+    user_id: int
+

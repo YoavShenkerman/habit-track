@@ -18,6 +18,12 @@ def create_habit(habit: schemas.HabitCreate, db: Session = Depends(get_db), curr
 	if existing:
 		raise HTTPException(status_code=400, detail="Habit with this name already exists")
 
+	if habit.unit not in ["time", "count"]:
+		raise HTTPException(status_code=400, detail="Unit must be 'time' or 'count'")
+
+	if habit.target <= 0:
+		raise HTTPException(status_code=400, detail="Target must be positive")
+
 	new_habit = Habit(**habit.model_dump(), user_id=current_user.id)
 	db.add(new_habit)
 	db.commit()
