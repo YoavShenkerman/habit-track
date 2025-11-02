@@ -21,6 +21,9 @@ def create_log(habit_log: schemas.HabitLogCreate, db: Session = Depends(get_db),
 	if not habit:
 		raise HTTPException(status_code=404, detail="Habit not found")
 
+	if habit_log.value <= 0:
+		raise HTTPException(status_code=400, detail="Value must be positive")
+
 	log_datetime = habit_log.date or datetime.now(timezone.utc)
 
 	existing_log = db.query(HabitLog).filter(
