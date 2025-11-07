@@ -1,5 +1,5 @@
 import redis
-from datetime import timedelta
+from datetime import timedelta, datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from ..schemas import auth as schemas
@@ -7,7 +7,10 @@ from ..database.database import get_db
 from ..database.models import User
 from passlib.context import CryptContext
 from ..utils import jwt as jwt_utils
+from ..utils.mail import fm, MessageSchema
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi_mail import MessageType
+
 
 router = APIRouter(
 	prefix="/auth",
@@ -26,7 +29,7 @@ def verify_password(plain_password, hashed_password):
 	return pwd_context.verify(plain_password, hashed_password)
 
 @router.post("/register", response_model=schemas.UserOut)
-def register(user: schemas.UserCreate, db: Session = Depends(get_db)):
+async def register(user: schemas.UserCreate, db: Session = Depends(get_db)):
 	db_user = db.query(User).filter(User.email == user.email).first()
 	if db_user:
 		raise HTTPException(
@@ -38,7 +41,64 @@ def register(user: schemas.UserCreate, db: Session = Depends(get_db)):
 	db.add(new_user)
 	db.commit()
 	db.refresh(new_user)
+	"""
+	verification_token = jwt_utils.create_access_token({"user.id": new_user.id})
+	verify_link = f"http://localhost:8000/auth/verify?token={verification_token}"
+
+	message = MessageSchema(
+		subject="Verify your email - Habit Tracker",
+		recipients=[new_user.email],
+		body=f"Welcome {new_user.name}!\nPlease verify your email by clicking this link:\n{verify_link}",
+		subtype=MessageType.plain
+	)
+
+	await fm.send_message(message)
+	"""
 	return new_user
+
+
+@router.get("/verify")
+def verify_email(token: str, db: Session = Depends(get_db)):
+	payload = jwt_utils.decode_access_token(token)
+	if payload is None or "user_id" not in payload:
+		raise HTTPException(status_code=400, detail="Invalid or expired token")
+
+	user = db.query(User).filter(User.id == payload["user_id"]).first()
+	if not user:
+		raise HTTPException(status_code=404, detail="User not found")
+
+	if user.is_verified:
+		return {"message" : "Email already verified"}
+
+	user.is_verified = True
+	db.commit()
+
+	return {"message" : "Email verified successfully"}
+
+
+@router.post("/resend-verification")
+async def resend_verification(email: str, db: Session = Depends(get_db)):
+	user = db.query(User).filter(User.email == email).first()
+	if not user:
+		raise HTTPException(status_code=404, detail="User not found")
+
+	if user.is_verified:
+		return {"message": "Email already verified"}
+
+	verification_token = jwt_utils.create_access_token({"user_id": user.id})
+
+	verify_link = f"http://localhost:8000/auth/verify?token={verification_token}"
+
+	message = MessageSchema(
+		subject="Verify your email - Habit Tracker",
+		recipients=[user.email],
+		body=f"Hi {user.name},\nClick to verify your email:\n{verify_link}",
+		subtype=MessageType.plain
+	)
+
+	await fm.send_message(message)
+	return {"message": "Verification email resent successfully"}
+
 
 @router.post("/login")
 def login(user: schemas.UserLogin, db: Session = Depends(get_db)):
@@ -46,9 +106,12 @@ def login(user: schemas.UserLogin, db: Session = Depends(get_db)):
 	if not db_user or not verify_password(user.password, db_user.hashed_password):
 		raise HTTPException(status_code=401, detail="Incorrect email or password")
 
-	access_token = jwt_utils.create_access_token({"user_id" : db_user.id})
+	#if not db_user.is_verified:
+	#	raise HTTPException(status_code=403, detail="Email not verified. Please check your email")
+	exp = datetime.now(timezone.utc) + timedelta(days = 30)
+	access_token = jwt_utils.create_access_token({"user_id" : db_user.id, "exp": exp})
 
-	r.setex(f"access:{access_token}", 3600*24*30, db_user.id)
+	r.setex(f"access:{access_token}", timedelta(days=30), db_user.id)
 
 	return {"access_token": access_token,
 	        "token_type": "bearer"}
