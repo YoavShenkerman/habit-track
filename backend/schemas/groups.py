@@ -30,7 +30,7 @@ class GroupHabitOut(BaseModel):
     name: str
     unit: str
     target: int
-    habit_frequency_per_week: int
+    frequency_per_week: int
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 

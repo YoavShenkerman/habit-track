@@ -51,10 +51,10 @@ def create_group(
 
     # create the single group habit
     group_habit = GroupHabit(
-	    group_id=new_group.id,
-	    name=group.habit_name,
-	    unit=group.habit_unit,
-	    target=group.habit_target,
+        group_id=new_group.id,
+        name=group.habit_name,
+        unit=group.habit_unit,
+        target=group.habit_target,
         frequency_per_week=group.habit_frequency_per_week
     )
     db.add(group_habit)
@@ -152,7 +152,7 @@ def get_group_detail(group_id: int, db: Session = Depends(get_db), current_user=
         id=group.id,
         name=group.name,
         code=group.code,
-	    habit=group.habit,
+        habit=group.habit,
         members=members
     )
 
@@ -393,7 +393,9 @@ def get_group_member_weekly_summary(
 
     logs_text = "\n".join([f"{log.date.date()}: {log.value}" for log in logs])
     prompt = f"""
-    Group Habit: {group_habit.name}
+    Group Habit Summary for {current_user.name}:
+
+    Group Habit Name: {group_habit.name}
     Member: {current_user.name}
     Unit: {group_habit.unit}
     Target: {group_habit.target}
@@ -406,8 +408,8 @@ def get_group_member_weekly_summary(
     - Success rate: {success_rate:.2%}
     - Log days this week: {log_days}
     - Log rate: {log_rate:.2%}
-    - Current streak: {group_habit.streak}
-	- Last week streak: {tmp_streak}
+    - Current streak: {membership.streak}
+    - Last week streak: {tmp_streak}
 
     Please provide a concise, friendly summary for {current_user.name} and include actionable recommendations. 
     Specifically, advise whether the member should:
@@ -416,12 +418,12 @@ def get_group_member_weekly_summary(
     - Decrease frequency, duration, or amount
     
     using the actual numbers and translating the unit to human-readable form:
-	- 'time' = minutes
-	- 'count' = repetitions
+    - 'time' = minutes
+    - 'count' = repetitions
 
     Base your suggestions on the log rate, success rate, current streak, and weekly log values.
     
-    **Do not use placeholders like [Habit Name] or [number], write the real values.**
+    **Do not use placeholders like [Group Habit] or [number] or [Member Name], write the real values.**
     """
 
     try:
@@ -453,4 +455,51 @@ def get_group_member_weekly_summary(
         "streak": membership.streak,
         "ai_summary": ai_summary
     }
+
+
+# Get aggregated stats for a habit (for graphs)
+@router.get("/{group_id}/members/{member_id}/stats")
+def get_group_habit_stats(group_id: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+    membership = db.query(GroupMember).filter(
+        GroupMember.group_id == group_id,
+        GroupMember.user_id == current_user.id
+    ).first()
+    if not membership:
+        raise HTTPException(status_code=404, detail="Membership not found")
+
+    group_habit = db.query(GroupHabit).filter(GroupHabit.group_id == group_id).first()
+    if not group_habit:
+        raise HTTPException(status_code=404, detail="Group habit not found")
+
+
+    logs = db.query(GroupHabitLog).filter(
+        GroupHabitLog.group_habit_id == group_habit.id,
+        GroupHabitLog.user_id == membership.user_id
+    ).order_by(GroupHabitLog.date.asc()).all()
+    if not logs:
+        raise HTTPException(status_code=404, detail="No logs found")
+
+    # Calculate success rate over time (per week)
+    data = {}
+    for log in logs:
+        days_since_sunday = (log.date.weekday() + 1) % 7
+        week_start = (log.date - timedelta(days=days_since_sunday)).replace(hour=0, minute=0, second=0, microsecond=0)
+        key = week_start.date()
+        if key not in data:
+            data[key] = []
+        data[key].append(log.value)
+
+    weekly_stats = [
+        {
+            "week": week,
+            "avg_value": sum(vals) / len(vals),
+            "success_days": sum(1 for v in vals if v >= group_habit.target),
+            "total_days": len(vals),
+            "log_rate" : len(vals) / group_habit.frequency_per_week,
+            "success_rate": sum(1 for v in vals if v >= group_habit.target) / len(vals)
+        }
+        for week, vals in data.items()
+    ]
+
+    return {"group_habit_id": group_habit.id, "weekly_stats": weekly_stats}
 
