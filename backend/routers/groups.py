@@ -406,20 +406,27 @@ def get_group_member_weekly_summary(
     - Success rate: {success_rate:.2%}
     - Log days this week: {log_days}
     - Log rate: {log_rate:.2%}
-    - Current streak: {tmp_streak}
+    - Current streak: {group_habit.streak}
+	- Last week streak: {tmp_streak}
 
     Please provide a concise, friendly summary for {current_user.name} and include actionable recommendations. 
     Specifically, advise whether the member should:
     - Continue the habit as is
     - Increase frequency, duration, or amount
     - Decrease frequency, duration, or amount
+    
+    using the actual numbers and translating the unit to human-readable form:
+	- 'time' = minutes
+	- 'count' = repetitions
 
     Base your suggestions on the log rate, success rate, current streak, and weekly log values.
+    
+    **Do not use placeholders like [Habit Name] or [number], write the real values.**
     """
 
     try:
         response = client.models.generate_content(
-            model="gemini-2.5-pro",
+            model="gemini-2.5-flash-lite",
             contents=prompt
         )
         ai_summary = response.text

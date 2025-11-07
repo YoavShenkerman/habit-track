@@ -1,5 +1,5 @@
 import os
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone, timedelta, date
 from google import genai
 from fastapi import APIRouter, Depends, HTTPException
 from dotenv import load_dotenv
@@ -22,7 +22,7 @@ client = genai.Client()
 @router.post("/", response_model=schemas.HabitOut)
 def create_habit(habit: schemas.HabitCreate, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
 	existing = db.query(Habit).filter(Habit.user_id == current_user.id,
-	                                  Habit.name == habit.name).first()
+									  Habit.name == habit.name).first()
 	if existing:
 		raise HTTPException(status_code=400, detail="Habit with this name already exists")
 
@@ -45,15 +45,15 @@ def create_habit(habit: schemas.HabitCreate, db: Session = Depends(get_db), curr
 @router.get("/", response_model=list[schemas.HabitOut])
 def get_habit(db: Session = Depends(get_db), current_user=Depends(get_current_user)):
 	habits = (db.query(Habit).filter(Habit.user_id == current_user.id)
-	          .order_by(Habit.created_at.desc()).all())
+			  .order_by(Habit.created_at.desc()).all())
 	return habits
 
 # Get specific habit by id (only for the current user)
 @router.get("/{habit_id}", response_model=schemas.HabitOut)
 def get_habit_by_id(
-    habit_id: int,
-    db: Session = Depends(get_db),
-    current_user=Depends(get_current_user)
+	habit_id: int,
+	db: Session = Depends(get_db),
+	current_user=Depends(get_current_user)
 ):
 	habit = db.query(Habit).filter(Habit.id == habit_id, Habit.user_id == current_user.id).first()
 	if not habit:
@@ -76,10 +76,10 @@ def delete_habit(habit_id: int, db: Session = Depends(get_db), current_user=Depe
 #Update certain habit
 @router.put("/{habit_id}", response_model=schemas.HabitOut)
 def update_habit(habit_id: int,
-                 habit_update: schemas.HabitUpdate,
-                 db: Session = Depends(get_db),
-                 current_user=Depends(get_current_user)
-                 ):
+				 habit_update: schemas.HabitUpdate,
+				 db: Session = Depends(get_db),
+				 current_user=Depends(get_current_user)
+				 ):
 	habit = db.query(Habit).filter(Habit.id == habit_id, Habit.user_id == current_user.id).first()
 	if not habit:
 		raise HTTPException(status_code=404, detail="Habit not found")
@@ -88,8 +88,8 @@ def update_habit(habit_id: int,
 		if value is not None:
 			if key == "name":
 				existing = db.query(Habit).filter(Habit.user_id == current_user.id,
-				                                  Habit.name == value,
-				                                  Habit.id != habit.id).first()
+												  Habit.name == value,
+												  Habit.id != habit.id).first()
 				if existing:
 					raise HTTPException(status_code=400, detail="Habit with this name already exists")
 			if key == "unit" and value not in ["time", "count"]:
@@ -159,7 +159,8 @@ def get_weekly_summary(habit_id: int, db: Session = Depends(get_db), current_use
 	- Success rate: {success_rate:.2%}
 	- Log days this week: {log_days}
 	- Log rate: {log_rate:.2%}
-	- Current streak: {tmp_streak}
+	- Current streak: {habit.streak}
+	- Last week streak: {tmp_streak}
 
 	Please provide a concise, friendly summary for {current_user.name} and include actionable recommendations. 
 	Specifically, advise whether the user should:
@@ -167,12 +168,18 @@ def get_weekly_summary(habit_id: int, db: Session = Depends(get_db), current_use
 	- Increase frequency, duration, or amount
 	- Decrease frequency, duration, or amount
 	
+	using the actual numbers and translating the unit to human-readable form:
+	- 'time' = minutes
+	- 'count' = repetitions
+	
 	Base your suggestions on the log rate, success rate, current streak, and weekly log values.
+	
+	**Do not use placeholders like [Habit Name] or [number], write the real values.**
 	"""
 
 	try:
 		response = client.models.generate_content(
-			model="gemini-2.5-pro",
+			model="gemini-2.5-flash-lite",
 			contents = prompt
 		)
 		ai_summary = response.text
@@ -199,7 +206,38 @@ def get_weekly_summary(habit_id: int, db: Session = Depends(get_db), current_use
 	}
 
 
-# Optional: Get aggregated stats for a habit (for graphs)
+# Get aggregated stats for a habit (for graphs)
 @router.get("/{habit_id}/stats")
-def get_habit_stats(habit_id: int):
-	pass
+def get_habit_stats(habit_id: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+	habit = db.query(Habit).filter(Habit.id == habit_id, Habit.user_id == current_user.id).first()
+	if not habit:
+		raise HTTPException(status_code=404, detail="Habit not found")
+
+	logs = db.query(HabitLog).filter(HabitLog.habit_id == habit_id).order_by(HabitLog.date.asc()).all()
+	if not logs:
+		raise HTTPException(status_code=404, detail="No logs found")
+
+	# Calculate success rate over time (per week)
+	data = {}
+	for log in logs:
+		days_since_sunday = (log.date.weekday() + 1) % 7
+		week_start = (log.date - timedelta(days=days_since_sunday)).replace(hour=0, minute=0, second=0, microsecond=0)
+		key = week_start.date()
+		if key not in data:
+			data[key] = []
+		data[key].append(log.value)
+
+	weekly_stats = [
+		{
+			"week": week,
+			"avg_value": sum(vals) / len(vals),
+			"success_days": sum(1 for v in vals if v >= habit.target),
+			"total_days": len(vals),
+			"log_rate" : len(vals) / habit.frequency_per_week,
+			"success_rate": sum(1 for v in vals if v >= habit.target) / len(vals)
+		}
+		for week, vals in data.items()
+	]
+
+	return {"habit_id": habit.id, "weekly_stats": weekly_stats}
+
