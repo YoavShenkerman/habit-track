@@ -1,5 +1,6 @@
 from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import func, cast, Date
 from sqlalchemy.orm import Session
 from ..schemas import habit_logs as schemas
 from ..database.database import get_db
@@ -26,10 +27,14 @@ def create_log(habit_log: schemas.HabitLogCreate, db: Session = Depends(get_db),
 
 	log_datetime = habit_log.date or datetime.now(timezone.utc)
 
+	if log_datetime > datetime.now(timezone.utc):
+		raise HTTPException(status_code=400, detail="Cannot create log in the future")
+
 	existing_log = db.query(HabitLog).filter(
 		HabitLog.habit_id == habit.id,
-		HabitLog.date == log_datetime
+		cast(HabitLog.date, Date) == log_datetime.date()
 	).first()
+
 	if existing_log:
 		existing_log.value = habit_log.value
 		db.commit()
