@@ -2,7 +2,6 @@ from sqlalchemy import Column, Integer, String, ForeignKey, Date, DateTime, Enum
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from backend.database.database import Base
-import enum
 
 
 # -------------------------
@@ -21,10 +20,8 @@ class User(Base):
 
     habits = relationship("Habit", back_populates="user", cascade="all, delete-orphan")
     groups = relationship("GroupMember", back_populates="user", cascade="all, delete-orphan")
-    notifications = relationship("Notification", back_populates="user", cascade="all, delete-orphan")
     group_logs = relationship("GroupHabitLog", back_populates="user", cascade="all, delete-orphan")
     join_requests = relationship("JoinRequest", back_populates="user", cascade="all, delete-orphan")
-    device_tokens = relationship("DeviceToken", back_populates="user", cascade="all, delete-orphan")
 
 # -------------------------
 # Habit
@@ -65,7 +62,7 @@ class Group(Base):
     __tablename__ = "groups"
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String, unique=True, nullable=False)
-    code = Column(String, unique=True, nullable=False)  # קוד הצטרפות
+    code = Column(String, unique=True, nullable=False)
     admin_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
@@ -74,8 +71,7 @@ class Group(Base):
 
     members = relationship("GroupMember", back_populates="group", cascade="all, delete-orphan")
     habit_logs = relationship("GroupHabitLog", back_populates="group", cascade="all, delete-orphan")
-    notifications = relationship("Notification", back_populates="group", cascade="all, delete-orphan")
-    admin = relationship("User")  # מאפשר גישה לאובייקט המשתמש המנהל
+    admin = relationship("User")
     join_requests = relationship("JoinRequest", back_populates="group", cascade="all, delete-orphan")
 
 # -------------------------
