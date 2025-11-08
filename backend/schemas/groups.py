@@ -77,6 +77,26 @@ class GroupDetail(BaseModel):
     }
 
 
+class JoinRequestOut(BaseModel):
+    id: int
+    user_id: int
+    user_name: str
+
+    model_config = {
+        "from_attributes": True
+    }
+
+
+class MyJoinRequestOut(BaseModel):
+    id: int
+    group_id: int
+    group_name: str
+
+    model_config = {
+        "from_attributes": True
+    }
+
+
 # -------------------------------------------------------
 # Update Group
 # -------------------------------------------------------

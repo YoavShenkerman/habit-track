@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from ..database.database import get_db
-from ..database.models import Group, GroupMember, User, GroupHabit, GroupHabitLog
+from ..database.models import Group, GroupMember, User, GroupHabit, GroupHabitLog, JoinRequest
 from ..schemas import groups as schemas
 from ..routers.auth import get_current_user
 import uuid
@@ -80,8 +80,8 @@ def create_group(
     return new_group
 
 
-# Join existing group by code
-@router.post("/join", response_model=schemas.GroupDetail)
+# Join existing group by code (send request)
+@router.post("/join")
 def join_group(
     data: schemas.GroupJoin,
     db: Session = Depends(get_db),
@@ -99,24 +99,120 @@ def join_group(
     if existing_member:
         raise HTTPException(status_code=400, detail="Already a member")
 
-    new_member = GroupMember(user_id=current_user.id, group_id=group.id)
-    db.add(new_member)
+    existing_request = db.query(JoinRequest).filter(
+        JoinRequest.group_id == group.id,
+        JoinRequest.user_id == current_user.id
+    ).first()
+
+    if existing_request:
+        raise HTTPException(status_code=400, detail="Join request already sent")
+
+    join_request = JoinRequest(group_id=group.id, user_id=current_user.id)
+    db.add(join_request)
     db.commit()
 
-    members = (
-        db.query(User)
-        .join(GroupMember, User.id == GroupMember.user_id)
-        .filter(GroupMember.group_id == group.id)
+    return {"message": "Join request sent. Wait for admin approval"}
+
+# Get all join requests(only admin)
+@router.get("/{group_id}/join_requests", response_model=list[schemas.JoinRequestOut])
+def list_join_requests(group_id: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+    group = db.query(Group).filter(Group.id == group_id).first()
+    if not group or group.admin_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Only admin can view join requests")
+
+    join_requests = db.query(JoinRequest).filter(JoinRequest.group_id == group_id).all()
+
+    result = []
+    for jr in join_requests:
+        result.append({
+            "id": jr.id,
+            "user_id": jr.user.id,
+            "user_name": jr.user.name,
+        })
+    return result
+
+
+# Get all join requests for user
+@router.get("/my_join_requests", response_model=list[schemas.MyJoinRequestOut])
+def get_my_pending_join_requests(db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+    join_requests = (
+        db.query(JoinRequest)
+        .filter(JoinRequest.user_id == current_user.id)
         .all()
     )
 
-    return schemas.GroupDetail(
-        id=group.id,
-        name=group.name,
-        code=group.code,
-        habit=group.habit,
-        members=members
-    )
+    result = []
+    for jr in join_requests:
+        result.append({
+            "id": jr.id,
+            "group_id": jr.group.id,
+            "group_name": jr.group.name,
+        })
+
+    return result
+
+# Delete join request
+@router.delete("/my_join_requests/{request_id}/delete")
+def delete_my_request(request_id: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+    join_request = (
+        db.query(JoinRequest)
+        .filter(
+            JoinRequest.user_id == current_user.id,
+            JoinRequest.id == request_id
+                )
+    ).first()
+
+    if not join_request:
+        raise HTTPException(status_code=404, detail="Join request not found")
+
+    db.delete(join_request)
+    db.commit()
+
+    return {"message": f"Join request deleted successfully!"}
+
+
+
+# Approve join request(only admin)
+@router.post("/{group_id}/join_requests/{request_id}/approve")
+def approve_join_request(group_id: int, request_id: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+    group = db.query(Group).filter(Group.id == group_id).first()
+    if not group or group.admin_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Only admin can approve requests")
+
+    join_request = db.query(JoinRequest).filter(
+        JoinRequest.id == request_id,
+        JoinRequest.group_id == group_id
+    ).first()
+    if not join_request:
+        raise HTTPException(status_code=404, detail="Join request not found")
+
+    member = GroupMember(user_id=join_request.user_id, group_id=group_id)
+    db.add(member)
+    db.delete(join_request)
+    db.commit()
+
+    return {"message": f"{member.user.name} added to the group"}
+
+
+# Reject join request(only admin)
+@router.post("/{group_id}/join_requests/{request_id}/reject")
+def reject_join_request(group_id: int, request_id: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+    group = db.query(Group).filter(Group.id == group_id).first()
+    if not group or group.admin_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Only admin can reject requests")
+
+    join_request = db.query(JoinRequest).filter(
+        JoinRequest.id == request_id,
+        JoinRequest.group_id == group_id
+    ).first()
+    if not join_request:
+        raise HTTPException(status_code=404, detail="Join request not found")
+
+    name = join_request.user.name
+    db.delete(join_request)
+    db.commit()
+
+    return {"message": f"{name}'s join request rejected"}
 
 
 # Get all groups of current user

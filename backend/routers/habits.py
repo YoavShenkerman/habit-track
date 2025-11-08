@@ -43,7 +43,7 @@ def create_habit(habit: schemas.HabitCreate, db: Session = Depends(get_db), curr
 
 #Get all habits of certain user
 @router.get("/", response_model=list[schemas.HabitOut])
-def get_habit(db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+def get_my_habits(db: Session = Depends(get_db), current_user=Depends(get_current_user)):
 	habits = (db.query(Habit).filter(Habit.user_id == current_user.id)
 			  .order_by(Habit.created_at.desc()).all())
 	return habits

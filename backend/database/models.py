@@ -30,6 +30,7 @@ class User(Base):
     groups = relationship("GroupMember", back_populates="user", cascade="all, delete-orphan")
     notifications = relationship("Notification", back_populates="user", cascade="all, delete-orphan")
     group_logs = relationship("GroupHabitLog", back_populates="user", cascade="all, delete-orphan")
+    join_requests = relationship("JoinRequest", back_populates="user", cascade="all, delete-orphan")
 
 # -------------------------
 # Habit
@@ -81,6 +82,19 @@ class Group(Base):
     habit_logs = relationship("GroupHabitLog", back_populates="group", cascade="all, delete-orphan")
     notifications = relationship("Notification", back_populates="group", cascade="all, delete-orphan")
     admin = relationship("User")  # מאפשר גישה לאובייקט המשתמש המנהל
+    join_requests = relationship("JoinRequest", back_populates="group", cascade="all, delete-orphan")
+
+# -------------------------
+# JoinRequest
+# -------------------------
+class JoinRequest(Base):
+    __tablename__ = "join_requests"
+    id = Column(Integer, primary_key=True, index=True)
+    group_id = Column(Integer, ForeignKey("groups.id", ondelete="CASCADE"), nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+
+    group = relationship("Group", back_populates="join_requests")
+    user = relationship("User", back_populates="join_requests")
 
 # -------------------------
 # GroupMember
