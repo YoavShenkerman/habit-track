@@ -91,6 +91,8 @@ class GroupMember(Base):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     group_id = Column(Integer, ForeignKey("groups.id"), nullable=False)
     streak = Column(Integer, nullable=False, default=0)
+    alltime_log_sum = Column(Integer, nullable=False, default=0)
+    monthly_log_sum = Column(Integer, nullable=False, default=0)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     user = relationship("User", back_populates="groups")

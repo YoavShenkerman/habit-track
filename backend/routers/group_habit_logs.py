@@ -11,16 +11,20 @@ router = APIRouter(
     tags=["group_habit_logs"]
 )
 
+def get_membership(group_id: int, db: Session, current_user: User):
+    membership = db.query(GroupMember).filter(
+        GroupMember.group_id == group_id,
+        GroupMember.user_id == current_user.id
+    ).first()
+    return membership
+
 # Create or update daily log
 @router.post("/", response_model=schemas.GroupHabitLogOut)
 def create_group_log(log: schemas.GroupHabitLogCreate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     # Check if member
-    membership = db.query(GroupMember).filter(
-        GroupMember.group_id == log.group_id,
-        GroupMember.user_id == current_user.id
-    ).first()
+    membership = get_membership(log.group_id, db, current_user)
     if not membership:
-        raise HTTPException(status_code=403, detail="User is not a member of this group")
+        raise HTTPException(status_code=404, detail="User is not a member of this group")
 
     # Get habit
     group_habit = db.query(GroupHabit).filter(GroupHabit.group_id == log.group_id).first()
@@ -38,8 +42,15 @@ def create_group_log(log: schemas.GroupHabitLogCreate, db: Session = Depends(get
         GroupHabitLog.date == log_datetime
     ).first()
 
+    now = datetime.now(timezone.utc)
+
     if existing_log:
+        diff = log.value - existing_log.value
         existing_log.value = log.value
+        membership.alltime_log_sum += diff
+
+        if log_datetime.year == now.year and log_datetime.month == now.month:
+            membership.monthly_log_sum += diff
         db.commit()
         db.refresh(existing_log)
         return existing_log
@@ -52,6 +63,11 @@ def create_group_log(log: schemas.GroupHabitLogCreate, db: Session = Depends(get
         date=log_datetime
     )
     db.add(new_log)
+
+    membership.alltime_log_sum += log.value
+    if log_datetime.year == now.year and log_datetime.month == now.month:
+        membership.monthly_log_sum += log.value
+
     db.commit()
     db.refresh(new_log)
     return new_log
@@ -60,12 +76,10 @@ def create_group_log(log: schemas.GroupHabitLogCreate, db: Session = Depends(get
 @router.get("/{group_id}", response_model=list[schemas.GroupHabitLogOut])
 def get_group_logs(group_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     # Check member
-    membership = db.query(GroupMember).filter(
-        GroupMember.group_id == group_id,
-        GroupMember.user_id == current_user.id
-    ).first()
+    membership = get_membership(group_id, db, current_user)
+
     if not membership:
-        raise HTTPException(status_code=403, detail="User is not a member of this group")
+        raise HTTPException(status_code=404, detail="User is not a member of this group")
 
     logs = (db.query(GroupHabitLog)
             .filter(GroupHabitLog.group_id == group_id,
@@ -85,14 +99,39 @@ def update_group_log(log_id: int, log_update: schemas.GroupHabitLogUpdate, db: S
     if not log:
         raise HTTPException(status_code=404, detail="GroupHabitLog not found")
 
+    membership = get_membership(log.group_id, db, current_user)
+    if not membership:
+        raise HTTPException(status_code=404, detail="User is not a member of this group")
+
+    old_value = log.value
+    old_date = log.date
+    new_value = log_update.value if log_update.value is not None else old_value
+    new_date = log_update.date if log_update.date is not None else old_date
+
+    if new_value <= 0:
+        raise HTTPException(status_code=400, detail="Value must be positive")
+
+    membership.alltime_log_sum += (new_value - old_value)
+
+    now = datetime.now(timezone.utc)
+    was_current_month = old_date.year == now.year and old_date.month == now.month
+    is_current_month = new_date.year == now.year and new_date.month == now.month
+
+    if was_current_month and not is_current_month:
+        membership.monthly_log_sum -= old_value
+    elif not was_current_month and is_current_month:
+        membership.monthly_log_sum += new_value
+    elif was_current_month and is_current_month:
+        membership.monthly_log_sum += (new_value - old_value)
+
     for key, value in log_update.model_dump().items():
         if value is not None:
-            if key == "value" and value <= 0:
-                raise HTTPException(status_code=400, detail="Value must be positive")
             setattr(log, key, value)
 
     db.commit()
     db.refresh(log)
+    db.refresh(membership)
+
     return log
 
 # Delete a log
@@ -106,10 +145,7 @@ def delete_group_log(log_id: int, db: Session = Depends(get_db), current_user: U
     if not log:
         raise HTTPException(status_code=404, detail="GroupHabitLog not found")
 
-    membership = db.query(GroupMember).filter(
-        GroupMember.group_id == log.group_id,
-        GroupMember.user_id == current_user.id
-    ).first()
+    membership = get_membership(log.group_id, db, current_user)
     if not membership:
         raise HTTPException(status_code=404, detail="Membership not found")
 
@@ -119,6 +155,10 @@ def delete_group_log(log_id: int, db: Session = Depends(get_db), current_user: U
     days_to_sunday = (now.weekday() + 1) % 7
     week_start = (now - timedelta(days=days_to_sunday)).replace(hour=0, minute=0, second=0, microsecond=0)
     two_weeks_ago = week_start - timedelta(days=7)
+
+    membership.alltime_log_sum -= log.value
+    if log.date.year == now.year and log.date.month == now.month:
+        membership.monthly_log_sum -= log.value
 
     db.delete(log)
     db.commit()

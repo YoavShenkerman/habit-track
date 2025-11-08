@@ -20,6 +20,13 @@ dotenv_path = os.path.join(os.path.dirname(__file__), ".env")
 load_dotenv(dotenv_path)
 client = genai.Client()
 
+def get_membership(group_id: int, db: Session, current_user: User):
+    membership = db.query(GroupMember).filter(
+        GroupMember.group_id == group_id,
+        GroupMember.user_id == current_user.id
+    ).first()
+    return membership
+
 def generate_unique_code(db: Session):
     while True:
         join_code = str(uuid.uuid4())[:8]
@@ -130,10 +137,7 @@ def get_user_groups(
 # Get group details (with members and habit)
 @router.get("/{group_id}", response_model=schemas.GroupDetail)
 def get_group_detail(group_id: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
-    membership = db.query(GroupMember).filter(
-        GroupMember.group_id == group_id,
-        GroupMember.user_id == current_user.id
-    ).first()
+    membership = get_membership(group_id, db,current_user)
     if not membership:
         raise HTTPException(status_code=403, detail="User is not a member of this group")
 
@@ -159,10 +163,7 @@ def get_group_detail(group_id: int, db: Session = Depends(get_db), current_user=
 # Leave certain group
 @router.post("/{group_id}/leave")
 def leave_group(group_id: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
-    membership = db.query(GroupMember).filter(
-        GroupMember.group_id == group_id,
-        GroupMember.user_id == current_user.id
-    ).first()
+    membership = get_membership(group_id, db, current_user)
 
     if not membership:
         raise HTTPException(status_code=404, detail="Not a member of this group")
@@ -253,10 +254,8 @@ def update_group(group_id: int, group_update: schemas.GroupUpdate, db: Session =
 # Get all group members
 @router.get("/{group_id}/members", response_model=list[schemas.UserOut])
 def get_group_members(group_id: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
-    membership = db.query(GroupMember).filter(
-        GroupMember.group_id == group_id,
-        GroupMember.user_id == current_user.id
-    ).first()
+    membership = get_membership(group_id, db, current_user)
+
     if not membership:
         raise HTTPException(status_code=403, detail="User is not a member of this group")
 
@@ -325,10 +324,7 @@ def remove_member(
     if data.user_id == group.admin_id:
         raise HTTPException(status_code=400, detail="Cannot remove the admin from the group")
 
-    membership = db.query(GroupMember).filter(
-        GroupMember.group_id == group_id,
-        GroupMember.user_id == data.user_id
-    ).first()
+    membership = get_membership(group_id, db, current_user)
 
     if not membership:
         raise HTTPException(status_code=404, detail="User is not a member of the group")
@@ -349,11 +345,8 @@ def get_group_member_weekly_summary(
         db: Session = Depends(get_db),
         current_user: User = Depends(get_current_user)
 ):
+    membership = get_membership(group_id, db, current_user)
 
-    membership = db.query(GroupMember).filter(
-        GroupMember.group_id == group_id,
-        GroupMember.user_id == current_user.id
-    ).first()
     if not membership:
         raise HTTPException(status_code=404, detail="Membership not found")
 
@@ -460,10 +453,8 @@ def get_group_member_weekly_summary(
 # Get aggregated stats for a habit (for graphs)
 @router.get("/{group_id}/members/{member_id}/stats")
 def get_group_habit_stats(group_id: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
-    membership = db.query(GroupMember).filter(
-        GroupMember.group_id == group_id,
-        GroupMember.user_id == current_user.id
-    ).first()
+    membership = get_membership(group_id, db, current_user)
+
     if not membership:
         raise HTTPException(status_code=404, detail="Membership not found")
 
@@ -502,4 +493,52 @@ def get_group_habit_stats(group_id: int, db: Session = Depends(get_db), current_
     ]
 
     return {"group_habit_id": group_habit.id, "weekly_stats": weekly_stats}
+
+
+# Monthly leaderboard
+@router.get("/{group_id}/leaderboard/monthly")
+def get_monthly_leaderboard(group_id: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+    membership = get_membership(group_id, db, current_user)
+
+    if not membership:
+        raise HTTPException(status_code=403, detail="User is not a member of this group")
+
+    members = db.query(GroupMember).join(User).filter(
+        GroupMember.group_id == group_id
+    ).order_by(GroupMember.monthly_log_sum.desc()).all()
+
+    leaderboard = [
+        {
+            "user_id": m.user_id,
+            "user_name": m.user.name,
+            "monthly_log_sum": m.monthly_log_sum,
+        }
+        for m in members
+    ]
+
+    return {"group_id": group_id, "leaderboard": leaderboard}
+
+
+# All-time leaderboard
+@router.get("/{group_id}/leaderboard/alltime")
+def get_alltime_leaderboard(group_id: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+    membership = get_membership(group_id, db, current_user)
+
+    if not membership:
+        raise HTTPException(status_code=403, detail="User is not a member of this group")
+
+    members = db.query(GroupMember).join(User).filter(
+        GroupMember.group_id == group_id
+    ).order_by(GroupMember.alltime_log_sum.desc()).all()
+
+    leaderboard = [
+        {
+            "user_id": m.user_id,
+            "user_name": m.user.name,
+            "alltime_log_sum": m.alltime_log_sum,
+        }
+        for m in members
+    ]
+
+    return {"group_id": group_id, "leaderboard": leaderboard}
 
