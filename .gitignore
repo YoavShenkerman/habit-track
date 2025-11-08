@@ -12,3 +12,6 @@ env/
 # IDEs
 .idea/
 .vscode/
+
+# Firebase Service Account keys
+keys/
