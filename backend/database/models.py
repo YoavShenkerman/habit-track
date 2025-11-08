@@ -4,13 +4,6 @@ from sqlalchemy.sql import func
 from backend.database.database import Base
 import enum
 
-# -------------------------
-# Enum Types
-# -------------------------
-class NotificationType(enum.Enum):
-    daily_reminder = "daily_reminder"
-    weekly_summary = "weekly_summary"
-    group_message = "group_message"
 
 # -------------------------
 # User
@@ -31,6 +24,7 @@ class User(Base):
     notifications = relationship("Notification", back_populates="user", cascade="all, delete-orphan")
     group_logs = relationship("GroupHabitLog", back_populates="user", cascade="all, delete-orphan")
     join_requests = relationship("JoinRequest", back_populates="user", cascade="all, delete-orphan")
+    device_tokens = relationship("DeviceToken", back_populates="user", cascade="all, delete-orphan")
 
 # -------------------------
 # Habit
@@ -146,19 +140,3 @@ class GroupHabitLog(Base):
     group = relationship("Group", back_populates="habit_logs")
     habit = relationship("GroupHabit", back_populates="logs")
     user = relationship("User", back_populates="group_logs")
-
-# -------------------------
-# Notification
-# -------------------------
-class Notification(Base):
-    __tablename__ = "notifications"
-    id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
-    group_id = Column(Integer, ForeignKey("groups.id"), nullable=True)
-    message = Column(String, nullable=False)
-    date = Column(DateTime, nullable=False)
-    type = Column(Enum(NotificationType), nullable=False)  # daily_reminder / weekly_summary / group_message
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
-
-    user = relationship("User", back_populates="notifications")
-    group = relationship("Group", back_populates="notifications")
