@@ -11,14 +11,18 @@ from ..utils import jwt as jwt_utils
 from ..utils.mail import fm, MessageSchema
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi_mail import MessageType
-
+from dotenv import load_dotenv
+import os
 
 router = APIRouter(
 	prefix="/auth",
 	tags=["auth"]
 )
 
-API_URL = "http://192.168.1.77:8000"
+dotenv_path = os.path.join(os.path.dirname(__file__), ".env")
+load_dotenv(dotenv_path)
+API_URL = os.getenv("API_URL")
+
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 bearer = HTTPBearer()
 
