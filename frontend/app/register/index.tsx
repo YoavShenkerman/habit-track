@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { View, Text, TextInput, Button, Alert, StyleSheet, TouchableOpacity } from "react-native";
+import { View, Text, TextInput, Button, Alert, StyleSheet, TouchableOpacity, KeyboardAvoidingView, ScrollView, Platform} from "react-native";
 import { useRouter } from "expo-router";
 import {API_URL} from "@/constants/url";
 
@@ -9,6 +9,7 @@ export default function RegisterScreen() {
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [loading, setLoading] = useState(false);
+    const [showPassword, setShowPassword] = useState(false);
 
     const handleRegister = async () => {
         if (!name || !email || !password) {
@@ -36,22 +37,36 @@ export default function RegisterScreen() {
     };
 
     return (
-        <View style={styles.container}>
+        <KeyboardAvoidingView style={{ flex: 1}}
+                              behavior={Platform.OS == "ios" ? "padding": "height"}
+                              >
+        <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
             <Text style={styles.title}>Register</Text>
             <TextInput style={styles.input} placeholder="Name" value={name} onChangeText={setName} />
             <TextInput style={styles.input} placeholder="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
-            <TextInput style={styles.input} placeholder="Password" value={password} onChangeText={setPassword} secureTextEntry />
+            <View style={styles.passwordWrapper}>
+                <TextInput style={styles.passwordInput} placeholder="Password" value={password} onChangeText={setPassword} secureTextEntry={!showPassword} />
+                <TouchableOpacity style={styles.passwordToggle} onPress={() => setShowPassword(!showPassword)}>
+                    <Text style={{ color: "#2e78b7", fontWeight: "bold" }}>
+                        {showPassword ? "Hide" : "Show"}
+                    </Text>
+                </TouchableOpacity>
+            </View>
             <Button title={loading ? "Registering..." : "Register"} onPress={handleRegister} disabled={loading} />
             <TouchableOpacity onPress={() => router.push("../login")}>
                 <Text style={styles.link}>Already have an account? Login</Text>
             </TouchableOpacity>
-        </View>
+        </ScrollView>
+        </KeyboardAvoidingView>
     );
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, justifyContent: "center", padding: 20 },
+    container: { flexGrow: 1, justifyContent: "center", padding: 20 },
     title: { fontSize: 32, fontWeight: "bold", marginBottom: 40, textAlign: "center" },
     input: { borderWidth: 1, borderColor: "#ccc", borderRadius: 8, padding: 12, marginBottom: 20 },
     link: { color: "#2e78b7", marginTop: 10, textAlign: "center" },
+    passwordWrapper: { position: "relative", marginBottom: 20 },
+    passwordInput: { borderWidth: 1, borderColor: "#ccc", borderRadius: 8, padding: 12, paddingRight: 60  },
+    passwordToggle: { position: "absolute", right: 12, top: "50%", transform: [{ translateY: -10 }]  },
 });

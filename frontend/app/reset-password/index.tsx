@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { View, Text, TextInput, Button, Alert, StyleSheet } from "react-native";
+import { View, Text, TextInput, Button, Alert, StyleSheet, KeyboardAvoidingView, ScrollView, Platform } from "react-native";
 import { API_URL } from "@/constants/url";
 import { useRouter, useLocalSearchParams } from "expo-router";
 
@@ -31,7 +31,7 @@ export default function ResetPasswordScreen() {
             if (!response.ok) throw new Error(data.detail || "Password reset failed");
 
             Alert.alert("Success", "Password has been reset successfully!");
-            router.replace("/login"); // מחזיר למסך ההתחברות
+            router.replace("/login");
         } catch (error: any) {
             Alert.alert("Error", error.message || "Something went wrong");
         } finally {
@@ -40,26 +40,30 @@ export default function ResetPasswordScreen() {
     };
 
     return (
-        <View style={styles.container}>
-            <Text style={styles.title}>Reset Password</Text>
-            <TextInput
-                style={styles.input}
-                placeholder="New Password"
-                secureTextEntry
-                value={newPassword}
-                onChangeText={setNewPassword}
-            />
-            <Button
-                title={loading ? "Resetting..." : "Reset Password"}
-                onPress={handleResetPassword}
-                disabled={loading}
-            />
-        </View>
+        <KeyboardAvoidingView style={{ flex: 1}}
+                              behavior={Platform.OS == "ios" ? "padding": "height"}
+        >
+            <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+                <Text style={styles.title}>Reset Password</Text>
+                <TextInput
+                    style={styles.input}
+                    placeholder="New Password"
+                    secureTextEntry
+                    value={newPassword}
+                    onChangeText={setNewPassword}
+                />
+                <Button
+                    title={loading ? "Resetting..." : "Reset Password"}
+                    onPress={handleResetPassword}
+                    disabled={loading}
+                />
+            </ScrollView>
+        </KeyboardAvoidingView>
     );
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, justifyContent: "center", padding: 20 },
+    container: { flexGrow: 1, justifyContent: "center", padding: 20 },
     title: { fontSize: 28, fontWeight: "bold", marginBottom: 30, textAlign: "center" },
     input: { borderWidth: 1, borderColor: "#ccc", borderRadius: 8, padding: 12, marginBottom: 20 },
 });
