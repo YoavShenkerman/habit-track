@@ -33,7 +33,7 @@ export default function LoginScreen() {
 
             Alert.alert("Success", "Logged in successfully");
 
-            router.replace("../home"); // ניווט למסך הבית
+            router.replace("../home");
         } catch (error: any) {
             Alert.alert("Login Error", error.message);
         } finally {
