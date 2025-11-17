@@ -1,5 +1,7 @@
 import os
 from datetime import datetime, timezone, timedelta, date
+import json
+import redis
 from google import genai
 from fastapi import APIRouter, Depends, HTTPException
 from dotenv import load_dotenv
@@ -17,6 +19,9 @@ router = APIRouter(
 dotenv_path = os.path.join(os.path.dirname(__file__), ".env")
 load_dotenv(dotenv_path)
 client = genai.Client()
+
+r = redis.Redis(host="localhost", port=6379, db=0, decode_responses=True)
+
 
 #Create new habit
 @router.post("/", response_model=schemas.HabitOut)
@@ -108,6 +113,12 @@ def update_habit(habit_id: int,
 # Get weekly AI summary
 @router.get("/{habit_id}/weekly_summary")
 def get_weekly_summary(habit_id: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+	redis_key = f"weekly_summary:{current_user.id}:{habit_id}"
+
+	cached_summary = r.get(redis_key)
+	if cached_summary:
+		return {"cached": True, **json.loads(cached_summary)}
+
 	habit = db.query(Habit).filter(
 		Habit.id == habit_id,
 		Habit.user_id == current_user.id
@@ -126,23 +137,22 @@ def get_weekly_summary(habit_id: int, db: Session = Depends(get_db), current_use
 		HabitLog.date <= week_end
 	).order_by(HabitLog.date.asc()).all()
 	
-	if not logs: 
-		raise HTTPException(status_code=404, detail="No logs found for the past week")
+	if logs:
+		values = [log.value for log in logs]
+		avg_val = sum(values) / len(values)
+		success_days = sum(1 for v in values if v >= habit.target)
+		log_days = sum(1 for v in values)
+		log_rate = log_days / habit.frequency_per_week
+		success_rate = success_days / habit.frequency_per_week
 
-	values = [log.value for log in logs]
-	avg_val = sum(values) / len(values)
-	success_days = sum(1 for v in values if v >= habit.target)
-	log_days = sum(1 for v in values)
-	log_rate = log_days / habit.frequency_per_week
-	success_rate = success_days / habit.frequency_per_week
-	tmp_streak = habit.streak
-
-	if log_rate < 1:
-		habit.streak = 0
 	else:
-		habit.streak += 1
+		values = []
+		avg_val = 0
+		success_days = 0
+		log_days = 0
+		log_rate = 0
+		success_rate = 0
 
-	db.commit()
 
 	logs_text = "\n".join([f"{log.date.date()}: {log.value}" for log in logs])
 	prompt = f"""
@@ -159,8 +169,7 @@ def get_weekly_summary(habit_id: int, db: Session = Depends(get_db), current_use
 	- Success rate: {success_rate:.2%}
 	- Log days this week: {log_days}
 	- Log rate: {log_rate:.2%}
-	- Current streak: {habit.streak}
-	- Last week streak: {tmp_streak}
+
 
 	Please provide a concise, friendly summary for {current_user.name} and include actionable recommendations. 
 	Specifically, advise whether the user should:
@@ -172,7 +181,7 @@ def get_weekly_summary(habit_id: int, db: Session = Depends(get_db), current_use
 	- 'time' = minutes
 	- 'count' = repetitions
 	
-	Base your suggestions on the log rate, success rate, current streak, and weekly log values.
+	Base your suggestions on the log rate, success rate, and weekly log values.
 	
 	**Do not use placeholders like [Habit Name] or [number], write the real values.**
 	"""
@@ -191,7 +200,7 @@ def get_weekly_summary(habit_id: int, db: Session = Depends(get_db), current_use
 	except Exception as e:
 		raise HTTPException(status_code=500, detail=f"Gemini API error: {e}")
 
-	return {
+	result = {
 		"habit_id": habit.id,
 		"habit_name": habit.name,
 		"unit": habit.unit,
@@ -201,9 +210,12 @@ def get_weekly_summary(habit_id: int, db: Session = Depends(get_db), current_use
 		"avg_value": avg_val,
 		"success_days": success_days,
 		"success_rate": success_rate,
-		"streak": habit.streak,
 		"ai_summary": ai_summary
 	}
+
+	r.setex(redis_key, timedelta(hours=24), json.dumps(result))
+
+	return {"cached": False, **result}
 
 
 # Get aggregated stats for a habit (for graphs)
@@ -215,7 +227,7 @@ def get_habit_stats(habit_id: int, db: Session = Depends(get_db), current_user=D
 
 	logs = db.query(HabitLog).filter(HabitLog.habit_id == habit_id).order_by(HabitLog.date.asc()).all()
 	if not logs:
-		raise HTTPException(status_code=404, detail="No logs found")
+		return {"habit_id": habit.id, "weekly_stats": []}
 
 	# Calculate success rate over time (per week)
 	data = {}

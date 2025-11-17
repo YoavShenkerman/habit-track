@@ -34,7 +34,6 @@ class Habit(Base):
     unit = Column(String, nullable=False)  # time / count
     target = Column(Integer, nullable=False)
     frequency_per_week = Column(Integer, nullable=False, default=7)
-    streak = Column(Integer, nullable=False, default=0)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
@@ -94,7 +93,6 @@ class GroupMember(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     group_id = Column(Integer, ForeignKey("groups.id"), nullable=False)
-    streak = Column(Integer, nullable=False, default=0)
     alltime_log_sum = Column(Integer, nullable=False, default=0)
     monthly_log_sum = Column(Integer, nullable=False, default=0)
     created_at = Column(DateTime(timezone=True), server_default=func.now())

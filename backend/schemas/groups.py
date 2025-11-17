@@ -55,7 +55,6 @@ class GroupMemberOut(BaseModel):
     id: int
     user_id: int
     group_id: int
-    streak: int
     created_at: Optional[datetime] = None
 
     model_config = {

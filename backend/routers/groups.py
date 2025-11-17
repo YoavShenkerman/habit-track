@@ -6,6 +6,8 @@ from ..schemas import groups as schemas
 from ..routers.auth import get_current_user
 import uuid
 import os
+import redis
+import json
 from google import genai
 from dotenv import load_dotenv
 from datetime import datetime, timezone, timedelta
@@ -19,6 +21,9 @@ router = APIRouter(
 dotenv_path = os.path.join(os.path.dirname(__file__), ".env")
 load_dotenv(dotenv_path)
 client = genai.Client()
+
+r = redis.Redis(host="localhost", port=6379, db=0, decode_responses=True)
+
 
 def get_membership(group_id: int, db: Session, current_user: User):
     membership = db.query(GroupMember).filter(
@@ -441,6 +446,12 @@ def get_group_member_weekly_summary(
         db: Session = Depends(get_db),
         current_user: User = Depends(get_current_user)
 ):
+    redis_key = f"weekly_summary:{current_user.id}:{group_id}"
+
+    cached_summary = r.get(redis_key)
+    if cached_summary:
+        return {"cached": True, **json.loads(cached_summary)}
+
     membership = get_membership(group_id, db, current_user)
 
     if not membership:
@@ -462,21 +473,22 @@ def get_group_member_weekly_summary(
         GroupHabitLog.date <= week_end
     ).order_by(GroupHabitLog.date.asc()).all()
 
-    if not logs:
-        raise HTTPException(status_code=404, detail="No logs found for the past week")
+    if logs:
+        values = [log.value for log in logs]
+        avg_val = sum(values) / len(values)
+        success_days = sum(1 for v in values if v >= group_habit.target)
+        log_days = len(values)
+        log_rate = log_days / group_habit.frequency_per_week
+        success_rate = success_days / group_habit.frequency_per_week
 
-    values = [log.value for log in logs]
-    avg_val = sum(values) / len(values)
-    success_days = sum(1 for v in values if v >= group_habit.target)
-    log_days = len(values)
-    log_rate = log_days / group_habit.frequency_per_week
-    success_rate = success_days / group_habit.frequency_per_week
-    tmp_streak = membership.streak
-
-    if log_rate < 1:
-        membership.streak = 0
     else:
-        membership.streak += 1
+        values = []
+        avg_val = 0
+        success_days = 0
+        log_days = 0
+        log_rate = 0
+        success_rate = 0
+
 
     db.commit()
 
@@ -497,8 +509,7 @@ def get_group_member_weekly_summary(
     - Success rate: {success_rate:.2%}
     - Log days this week: {log_days}
     - Log rate: {log_rate:.2%}
-    - Current streak: {membership.streak}
-    - Last week streak: {tmp_streak}
+
 
     Please provide a concise, friendly summary for {current_user.name} and include actionable recommendations. 
     Specifically, advise whether the member should:
@@ -510,7 +521,7 @@ def get_group_member_weekly_summary(
     - 'time' = minutes
     - 'count' = repetitions
 
-    Base your suggestions on the log rate, success rate, current streak, and weekly log values.
+    Base your suggestions on the log rate, success rate, and weekly log values.
     
     **Do not use placeholders like [Group Habit] or [number] or [Member Name], write the real values.**
     """
@@ -529,7 +540,7 @@ def get_group_member_weekly_summary(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Gemini API error: {e}")
 
-    return {
+    result = {
         "group_id": group_id,
         "member_id": current_user.id,
         "member_name": current_user.name,
@@ -541,9 +552,11 @@ def get_group_member_weekly_summary(
         "avg_value": avg_val,
         "success_days": success_days,
         "success_rate": success_rate,
-        "streak": membership.streak,
         "ai_summary": ai_summary
     }
+    r.setex(redis_key, timedelta(hours=24), json.dumps(result))
+
+    return {"cached": False, **result}
 
 
 # Get aggregated stats for a habit (for graphs)
@@ -564,7 +577,7 @@ def get_group_habit_stats(group_id: int, db: Session = Depends(get_db), current_
         GroupHabitLog.user_id == membership.user_id
     ).order_by(GroupHabitLog.date.asc()).all()
     if not logs:
-        raise HTTPException(status_code=404, detail="No logs found")
+        return {"group_habit_id": group_habit.id, "weekly_stats": []}
 
     # Calculate success rate over time (per week)
     data = {}

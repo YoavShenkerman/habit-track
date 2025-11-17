@@ -20,7 +20,6 @@ class HabitUpdate(BaseModel):
 class HabitOut(HabitBase):
     id: int
     user_id: int
-    streak: int
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 

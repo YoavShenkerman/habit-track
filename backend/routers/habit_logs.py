@@ -106,25 +106,7 @@ def delete_log(habit_log_id: int,
 	db.delete(habit_log)
 	db.commit()
 
-	if two_weeks_ago <= habit_log.date <= week_start:
-		logs_count = db.query(HabitLog).filter(
-			HabitLog.habit_id == habit.id,
-			HabitLog.date >= two_weeks_ago,
-			HabitLog.date <= week_start
-		).order_by(HabitLog.date.asc()).count()
-		if logs_count >= habit.frequency_per_week:
-			habit.streak = 1
-		else:
-			habit.streak = 0
-			db.commit()
-			return {"message": "Old GroupHabitLog deleted - streak reset.",
-			        "streak": habit.streak}
-	else:
-		habit.streak = 0
-		db.commit()
-		return {"message": "Old HabitLog deleted (older than 2 weeks) — streak reset.", "streak": habit.streak}
-
 	db.commit()
 
-	return {"message": "HabitLog deleted successfully", "streak": habit.streak}
+	return {"message": "HabitLog deleted successfully"}
 

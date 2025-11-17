@@ -153,12 +153,7 @@ def delete_group_log(log_id: int, db: Session = Depends(get_db), current_user: U
     if not membership:
         raise HTTPException(status_code=404, detail="Membership not found")
 
-    group_habit = db.query(GroupHabit).filter(GroupHabit.id == log.group_habit_id).first()
-
     now = datetime.now(timezone.utc)
-    days_to_sunday = (now.weekday() + 1) % 7
-    week_start = (now - timedelta(days=days_to_sunday)).replace(hour=0, minute=0, second=0, microsecond=0)
-    two_weeks_ago = week_start - timedelta(days=7)
 
     membership.alltime_log_sum -= log.value
     if log.date.year == now.year and log.date.month == now.month:
@@ -166,27 +161,5 @@ def delete_group_log(log_id: int, db: Session = Depends(get_db), current_user: U
 
     db.delete(log)
     db.commit()
-    if two_weeks_ago <= log.date <= week_start:
-         logs_count = db.query(GroupHabitLog).filter(
-             GroupHabitLog.group_habit_id == group_habit.id,
-             GroupHabitLog.user_id == current_user.id,
-             GroupHabitLog.date >= two_weeks_ago,
-             GroupHabitLog.date <= week_start
-         ).count()
-         if logs_count >= group_habit.frequency_per_week:
-             membership.streak = 1
-         else:
-             membership.streak = 0
-             db.commit()
-             return {"message": "Old GroupHabitLog deleted - streak reset.",
-                     "streak": membership.streak}
 
-
-    else:
-        membership.streak = 0
-        db.commit()
-        return {"message": "Old GroupHabitLog deleted (older than 2 weeks) - streak reset.", "streak": membership.streak}
-
-    db.commit()
-
-    return {"message": "GroupHabitLog deleted successfully", "streak": membership.streak}
+    return {"message": "GroupHabitLog deleted successfully"}

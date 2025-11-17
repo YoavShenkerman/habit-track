@@ -28,7 +28,6 @@ class HabitLogOut(HabitLogBase):
 # Optional: schema עבור weekly summary
 class HabitLogWeeklySummary(BaseModel):
     habit_id: int
-    streak: int
     average: float
     success_rate: float
     ai_feedback: Optional[str]

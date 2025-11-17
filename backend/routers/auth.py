@@ -48,7 +48,7 @@ async def register(user: schemas.UserCreate, db: Session = Depends(get_db)):
 	db.commit()
 	db.refresh(new_user)
 
-	verification_token = jwt_utils.create_access_token({"user.id": new_user.id})
+	verification_token = jwt_utils.create_access_token({"user_id": new_user.id})
 	verify_link = f"{API_URL}/auth/verify?token={verification_token}"
 
 	message = MessageSchema(

@@ -11,7 +11,6 @@ interface Habit {
     unit: "time" | "count";
     target: number;
     frequency_per_week: number;
-    streak: number;
 }
 
 export default function HabitsScreen() {
@@ -72,7 +71,7 @@ export default function HabitsScreen() {
             <Text style={styles.habitName}>{item.name}</Text>
             <Text>
                 Target: {item.target} {item.unit === "time" ? "min" : "reps"} | Frequency:{" "}
-                {item.frequency_per_week}/week | Streak: {item.streak}
+                {item.frequency_per_week}/week
             </Text>
         </TouchableOpacity>
     );
