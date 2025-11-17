@@ -70,7 +70,7 @@ export default function HabitsScreen() {
         >
             <Text style={styles.habitName}>{item.name}</Text>
             <Text>
-                Target: {item.target} {item.unit === "time" ? "min" : "reps"} | Frequency:{" "}
+                Target: {item.target} {item.unit === "time" ? "min" : "reps"}/log | Frequency:{" "}
                 {item.frequency_per_week}/week
             </Text>
         </TouchableOpacity>

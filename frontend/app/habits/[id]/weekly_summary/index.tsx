@@ -45,8 +45,7 @@ export default function WeeklySummaryPage() {
 
     if (error) return <Text style={styles.error}>{error}</Text>;
 
-
-    if (!summary) return null
+    if (!summary) return <Text style={{ marginTop: 40 }}>Failed to load Summary.</Text>;
 
     return (
         <View style={styles.container}>

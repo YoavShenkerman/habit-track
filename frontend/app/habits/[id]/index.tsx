@@ -14,7 +14,6 @@ export default function HabitPage() {
     const [stats, setStats] = useState<any>(null);
     const [loading, setLoading] = useState(true);
 
-    /** האם היום ראשון? */
     const today = new Date();
     const isSunday = today.getDay() === 1; // 0 = Sunday
 
@@ -91,32 +90,22 @@ export default function HabitPage() {
                     style={styles.editBtn}
                     onPress={() => router.push(`/habits/${id}/edit`)}
                 >
-                    <Text style={styles.btnText}>Edit</Text>
+                    <Text style={styles.btnText}>Edit Info</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
                     style={styles.deleteBtn}
                     onPress={deleteHabit}
                 >
-                    <Text style={styles.btnText}>Delete</Text>
+                    <Text style={styles.btnText}>Delete Habit</Text>
                 </TouchableOpacity>
             </View>
 
             {/* Basic Info */}
-            <Text style={styles.section}>Basic Info</Text>
+            <Text style={styles.section}>Habit info</Text>
             <Text>Unit: {habit.unit}</Text>
-            <Text>Target: {habit.target}</Text>
+            <Text>Target: {habit.target} {habit.unit == "time"? "min" : "reps"}/log</Text>
             <Text>Frequency: {habit.frequency_per_week} times/week</Text>
-
-            {/* Weekly Summary Button רק אם ראשון */}
-            {isSunday && (
-                <TouchableOpacity
-                    style={styles.summaryBtn}
-                    onPress={() => router.push(`/habits/${id}/weekly_summary`)}
-                >
-                    <Text style={styles.btnText}>View Weekly Summary</Text>
-                </TouchableOpacity>
-            )}
 
             {/* Statistics */}
             <Text style={styles.section}>Statistics</Text>
@@ -131,6 +120,16 @@ export default function HabitPage() {
                 ))
             ) : (
                 <Text>No weekly stats found</Text>
+            )}
+
+            {/* Weekly Summary Button only if Sunday */}
+            {isSunday && (
+                <TouchableOpacity
+                    style={styles.summaryBtn}
+                    onPress={() => router.push(`/habits/${id}/weekly_summary`)}
+                >
+                    <Text style={styles.btnText}>View Weekly Summary</Text>
+                </TouchableOpacity>
             )}
         </ScrollView>
     );
