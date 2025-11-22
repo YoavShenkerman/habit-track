@@ -27,7 +27,6 @@ export default function AddLog() {
     const [value, setValue] = useState("");
     const [date, setDate] = useState(new Date());
 
-    // ניהול התצוגה של התאריכון
     const [showDatePicker, setShowDatePicker] = useState(false);
 
     const [submitting, setSubmitting] = useState(false);
@@ -87,18 +86,15 @@ export default function AddLog() {
         }
     };
 
-    // פונקציה לשינוי תאריך
     const onChangeDate = (event: any, selectedDate?: Date) => {
         const currentDate = selectedDate || date;
         setDate(currentDate);
 
-        // באנדרואיד הפיקר נסגר אוטומטית אחרי בחירה
         if (Platform.OS === 'android') {
             setShowDatePicker(false);
         }
     };
 
-    // פונקציה לסגירת הפיקר באייפון (כפתור Done)
     const closeIosDatePicker = () => {
         setShowDatePicker(false);
     }
@@ -144,9 +140,7 @@ export default function AddLog() {
                     <Text style={{color: '#2e78b7', fontWeight: 'bold'}}>Change Date</Text>
                 </TouchableOpacity>
 
-                {/* === לוגיקה לתצוגת התאריכון === */}
 
-                {/* עבור אנדרואיד: קומפוננטה רגילה (נפתחת כמודל טבעי) */}
                 {Platform.OS === 'android' && showDatePicker && (
                     <DateTimePicker
                         testID="dateTimePicker"
@@ -158,7 +152,6 @@ export default function AddLog() {
                     />
                 )}
 
-                {/* עבור אייפון: עוטפים במודל כדי שזה יצוף מעל המסך */}
                 {Platform.OS === 'ios' && (
                     <Modal
                         transparent={true}
@@ -168,28 +161,25 @@ export default function AddLog() {
                     >
                         <View style={styles.iosModalContainer}>
                             <View style={styles.iosModalContent}>
-                                {/* כפתור סגירה */}
                                 <View style={styles.iosModalHeader}>
                                     <TouchableOpacity onPress={closeIosDatePicker}>
                                         <Text style={styles.iosModalDone}>Done</Text>
                                     </TouchableOpacity>
                                 </View>
 
-                                {/* התאריכון עצמו */}
                                 <DateTimePicker
                                     testID="dateTimePicker"
                                     value={date}
                                     mode="date"
-                                    display="spinner" // נראה כמו גלגלת מסורתית של אייפון
+                                    display="spinner"
                                     onChange={onChangeDate}
                                     maximumDate={new Date()}
-                                    style={{ height: 200 }} // גובה קבוע לגלגלת
+                                    style={{ height: 200 }}
                                 />
                             </View>
                         </View>
                     </Modal>
                 )}
-                {/* =============================== */}
 
                 <View style={styles.buttonContainer}>
                     <TouchableOpacity
@@ -254,11 +244,10 @@ const styles = StyleSheet.create({
     disabledBtn: { backgroundColor: "#A5D6A7" },
     submitBtnText: { color: "white", fontSize: 18, fontWeight: "bold" },
 
-    // === סגנונות חדשים ל-iOS Modal ===
     iosModalContainer: {
         flex: 1,
-        justifyContent: 'flex-end', // מצמיד למטה
-        backgroundColor: 'rgba(0,0,0,0.4)', // רקע חצי שקוף
+        justifyContent: 'flex-end',
+        backgroundColor: 'rgba(0,0,0,0.4)',
     },
     iosModalContent: {
         backgroundColor: 'white',
@@ -270,7 +259,7 @@ const styles = StyleSheet.create({
         padding: 15,
         borderBottomWidth: 1,
         borderBottomColor: '#eee',
-        alignItems: 'flex-end', // כפתור ה-Done בצד ימין
+        alignItems: 'flex-end',
         backgroundColor: '#f8f8f8',
         borderTopLeftRadius: 20,
         borderTopRightRadius: 20,

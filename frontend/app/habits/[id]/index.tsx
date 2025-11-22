@@ -174,6 +174,13 @@ export default function HabitPage() {
             <Text style={styles.sectionHeader}>Recent Weeks</Text>
             {recentWeeks.length > 0 ? (
                 recentWeeks.map((w: any, idx: number) => (
+                    <TouchableOpacity
+                        key={idx}
+                        onPress={() => router.push({
+                            pathname: `/habits/${id}/history`,
+                            params: {weekStart: w.week}
+                        })}
+                        >
                     <View key={idx} style={styles.statBox}>
                         <Text style={styles.weekDate}>Week of: {w.week}</Text>
                         <View style={styles.statRow}>
@@ -181,6 +188,7 @@ export default function HabitPage() {
                             <Text>Success: {w.success_rate != null ? (w.success_rate * 100).toFixed(0) + "%" : "0%"}</Text>
                         </View>
                     </View>
+                    </TouchableOpacity>
                 ))
             ) : (
                 <Text style={styles.noStatsText}>No statistics available yet. Start logging!</Text>
