@@ -12,10 +12,8 @@ import {
     ActivityIndicator
 } from "react-native";
 import { Picker } from "@react-native-picker/picker";
-import * as SecureStore from "expo-secure-store";
 import { useRouter, useLocalSearchParams } from "expo-router";
-import axios from "axios";
-import { API_URL } from "@/constants/url";
+import api from "@/app/services/api";
 
 export default function EditHabit() {
     const router = useRouter();
@@ -26,22 +24,17 @@ export default function EditHabit() {
     const [unit, setUnit] = useState<"time" | "count">("time");
     const [target, setTarget] = useState("");
     const [frequency, setFrequency] = useState("");
-    const [loading, setLoading] = useState(true); // loading עבור הטעינה הראשונית
-    const [updating, setUpdating] = useState(false); // updating עבור העדכון
+
+    const [loading, setLoading] = useState(true);
+    const [updating, setUpdating] = useState(false);
     const [error, setError] = useState("");
 
-    // Fetch existing habit details
     useEffect(() => {
         const fetchHabit = async () => {
             setLoading(true);
             setError("");
             try {
-                const token = await SecureStore.getItemAsync("access_token");
-                if (!token) throw new Error("No access token found");
-
-                const res = await axios.get(`${API_URL}/habits/${habitId}`, {
-                    headers: { Authorization: `Bearer ${token}` }
-                });
+                const res = await api.get(`/habits/${habitId}`);
                 const data = res.data;
 
                 setName(data.name);
@@ -49,7 +42,8 @@ export default function EditHabit() {
                 setTarget(data.target.toString());
                 setFrequency(data.frequency_per_week.toString());
             } catch (err: any) {
-                setError(err.response?.data?.detail || err.message || "Failed to fetch habit");
+                console.log(err);
+                setError("Failed to load habit details.");
             } finally {
                 setLoading(false);
             }
@@ -80,26 +74,23 @@ export default function EditHabit() {
         setUpdating(true);
 
         try {
-            const token = await SecureStore.getItemAsync("access_token");
-            if (!token) throw new Error("No access token found");
-
-            const res = await axios.put(
-                `${API_URL}/habits/${habitId}`,
-                {
-                    name,
-                    unit,
-                    target: numericTarget,
-                    frequency_per_week: numericFrequency
-                },
-                {
-                    headers: { Authorization: `Bearer ${token}` }
-                }
-            );
+            await api.put(`/habits/${habitId}`, {
+                name,
+                unit,
+                target: numericTarget,
+                frequency_per_week: numericFrequency
+            });
 
             Alert.alert("Success", "Habit updated successfully!");
+
             router.replace(`/habits/${habitId}`);
+
         } catch (err: any) {
-            Alert.alert("Error", err.response?.data?.detail || err.message || "Failed to update habit");
+            let message = "Failed to update habit";
+            if (err.response && err.response.data) {
+                message = err.response.data.detail || JSON.stringify(err.response.data);
+            }
+            Alert.alert("Error", message);
         } finally {
             setUpdating(false);
         }
@@ -107,28 +98,30 @@ export default function EditHabit() {
 
     if (loading) {
         return (
-            <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
-                <ActivityIndicator size="large" />
+            <View style={styles.center}>
+                <ActivityIndicator size="large" color="#2e78b7" />
             </View>
         );
     }
 
     if (error) {
         return (
-            <View style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: 20 }}>
-                <Text style={{ color: "red", textAlign: "center" }}>{error}</Text>
+            <View style={styles.center}>
+                <Text style={styles.errorText}>{error}</Text>
+                <Button title="Go Back" onPress={() => router.back()} />
             </View>
         );
     }
 
     return (
         <KeyboardAvoidingView
-            style={{ flex: 1 }}
+            style={{ flex: 1, backgroundColor: "#fff" }}
             behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
             <ScrollView contentContainerStyle={styles.container}>
                 <Text style={styles.title}>Edit Habit</Text>
 
+                <Text style={styles.label}>Habit Name</Text>
                 <TextInput
                     style={styles.input}
                     placeholder="Habit Name"
@@ -137,45 +130,79 @@ export default function EditHabit() {
                 />
 
                 <Text style={styles.label}>Unit</Text>
-                <Picker
-                    selectedValue={unit}
-                    onValueChange={(itemValue) => setUnit(itemValue as "time" | "count")}
-                    style={styles.picker}
-                >
-                    <Picker.Item label="Time (minutes)" value="time" />
-                    <Picker.Item label="Count (reps)" value="count" />
-                </Picker>
+                <View style={styles.pickerContainer}>
+                    <Picker
+                        selectedValue={unit}
+                        onValueChange={(itemValue) => setUnit(itemValue as "time" | "count")}
+                        mode="dropdown"
+                    >
+                        <Picker.Item label="Time (minutes)" value="time" />
+                        <Picker.Item label="Count (reps)" value="count" />
+                    </Picker>
+                </View>
 
+                <Text style={styles.label}>Target ({unit === 'time' ? 'minutes' : 'times'} per day)</Text>
                 <TextInput
                     style={styles.input}
-                    placeholder="Target time/reps per day"
+                    placeholder="Target"
                     keyboardType="numeric"
                     value={target}
                     onChangeText={setTarget}
                 />
 
+                <Text style={styles.label}>Frequency (days/week)</Text>
                 <TextInput
                     style={styles.input}
-                    placeholder="Frequency per week (1-7)"
+                    placeholder="Frequency (1-7)"
                     keyboardType="numeric"
                     value={frequency}
                     onChangeText={setFrequency}
+                    maxLength={1}
                 />
 
-                <Button
-                    title={updating ? "Updating..." : "Update Habit"}
-                    onPress={handleUpdate}
-                    disabled={updating}
-                />
+                <View style={styles.buttonContainer}>
+                    <Button
+                        title={updating ? "Updating..." : "Save Changes"}
+                        onPress={handleUpdate}
+                        disabled={updating}
+                    />
+                </View>
+
+                <View style={{ marginTop: 15 }}>
+                    <Button
+                        title="Cancel"
+                        color="gray"
+                        onPress={() => router.back()}
+                    />
+                </View>
             </ScrollView>
         </KeyboardAvoidingView>
     );
 }
 
 const styles = StyleSheet.create({
-    container: { flexGrow: 1, justifyContent: "center", padding: 20 },
-    title: { fontSize: 28, fontWeight: "bold", marginBottom: 20, textAlign: "center" },
-    input: { borderWidth: 1, borderColor: "#ccc", borderRadius: 8, padding: 12, marginBottom: 15 },
-    label: { fontWeight: "bold", marginBottom: 5 },
-    picker: { marginBottom: 15 },
+    container: { flexGrow: 1, padding: 20 },
+    center: { flex: 1, justifyContent: "center", alignItems: "center", padding: 20 },
+    title: { fontSize: 28, fontWeight: "bold", marginBottom: 30, textAlign: "center", color: "#333" },
+
+    label: { fontWeight: "600", marginBottom: 8, color: "#555" },
+    input: {
+        borderWidth: 1,
+        borderColor: "#ccc",
+        borderRadius: 8,
+        padding: 12,
+        marginBottom: 20,
+        fontSize: 16,
+        backgroundColor: "#f9f9f9"
+    },
+    pickerContainer: {
+        borderWidth: 1,
+        borderColor: "#ccc",
+        borderRadius: 8,
+        marginBottom: 20,
+        backgroundColor: "#f9f9f9",
+        overflow: 'hidden'
+    },
+    buttonContainer: { marginTop: 10 },
+    errorText: { color: "red", textAlign: "center", marginBottom: 20, fontSize: 16 }
 });

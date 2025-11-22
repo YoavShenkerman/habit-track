@@ -11,12 +11,12 @@ import {
     Platform
 } from "react-native";
 import { Picker } from "@react-native-picker/picker";
-import * as SecureStore from "expo-secure-store";
 import { useRouter } from "expo-router";
-import { API_URL } from "@/constants/url";
+import api from "@/app/services/api";
 
 export default function CreateHabit() {
     const router = useRouter();
+
     const [name, setName] = useState("");
     const [unit, setUnit] = useState<"time" | "count">("time");
     const [target, setTarget] = useState("");
@@ -45,33 +45,27 @@ export default function CreateHabit() {
         setLoading(true);
 
         try {
-            const token = await SecureStore.getItemAsync("access_token");
-            if (!token) throw new Error("No access token found");
-
-            const response = await fetch(`${API_URL}/habits/`, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${token}`,
-                },
-                body: JSON.stringify({
-                    name,
-                    unit,
-                    target: numericTarget,
-                    frequency_per_week: numericFrequency,
-                }),
+            await api.post("/habits/", {
+                name,
+                unit,
+                target: numericTarget,
+                frequency_per_week: numericFrequency,
             });
 
-            const data = await response.json();
+            Alert.alert("Success", "Habit created successfully!");
 
-            if (!response.ok) {
-                throw new Error(data.detail || "Failed to create habit");
+            if (router.canGoBack()) {
+                router.back();
+            } else {
+                router.replace("/habits");
             }
 
-            Alert.alert("Success", "Habit created successfully!");
-            router.replace("../habits");
         } catch (error: any) {
-            Alert.alert("Error", error.message);
+            let message = "Failed to create habit";
+            if (error.response && error.response.data) {
+                message = error.response.data.detail || JSON.stringify(error.response.data);
+            }
+            Alert.alert("Error", message);
         } finally {
             setLoading(false);
         }
@@ -79,59 +73,83 @@ export default function CreateHabit() {
 
     return (
         <KeyboardAvoidingView
-            style={{ flex: 1 }}
+            style={{ flex: 1, backgroundColor: "#fff" }}
             behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
             <ScrollView contentContainerStyle={styles.container}>
                 <Text style={styles.title}>Create New Habit</Text>
 
+                <Text style={styles.label}>Habit Name</Text>
                 <TextInput
                     style={styles.input}
-                    placeholder="Habit Name"
+                    placeholder="e.g., Morning Jog"
                     value={name}
                     onChangeText={setName}
                 />
 
-                <Text style={styles.label}>Unit</Text>
-                <Picker
-                    selectedValue={unit}
-                    onValueChange={(itemValue) => setUnit(itemValue as "time" | "count")}
-                    style={styles.picker}
-                >
-                    <Picker.Item label="Time (minutes)" value="time" />
-                    <Picker.Item label="Count (reps)" value="count" />
-                </Picker>
+                <Text style={styles.label}>Unit Type</Text>
+                <View style={styles.pickerContainer}>
+                    <Picker
+                        selectedValue={unit}
+                        onValueChange={(itemValue) => setUnit(itemValue as "time" | "count")}
+                        mode="dropdown"
+                    >
+                        <Picker.Item label="Time (minutes)" value="time" />
+                        <Picker.Item label="Count (repetitions)" value="count" />
+                    </Picker>
+                </View>
 
+                <Text style={styles.label}>Target ({unit === 'time' ? 'minutes' : 'repetitions'} per day)</Text>
                 <TextInput
                     style={styles.input}
-                    placeholder="Target time/reps per day"
+                    placeholder="e.g., 30"
                     keyboardType="numeric"
                     value={target}
                     onChangeText={setTarget}
                 />
 
+                <Text style={styles.label}>Frequency (days per week)</Text>
                 <TextInput
                     style={styles.input}
-                    placeholder="Frequency per week (1-7)"
+                    placeholder="1-7"
                     keyboardType="numeric"
                     value={frequency}
                     onChangeText={setFrequency}
+                    maxLength={1}
                 />
 
-                <Button
-                    title={loading ? "Creating..." : "Create Habit"}
-                    onPress={handleCreate}
-                    disabled={loading}
-                />
+                <View style={styles.buttonContainer}>
+                    <Button
+                        title={loading ? "Creating..." : "Create Habit"}
+                        onPress={handleCreate}
+                        disabled={loading}
+                    />
+                </View>
             </ScrollView>
         </KeyboardAvoidingView>
     );
 }
 
 const styles = StyleSheet.create({
-    container: { flexGrow: 1, justifyContent: "center", padding: 20 },
-    title: { fontSize: 28, fontWeight: "bold", marginBottom: 20, textAlign: "center" },
-    input: { borderWidth: 1, borderColor: "#ccc", borderRadius: 8, padding: 12, marginBottom: 15 },
-    label: { fontWeight: "bold", marginBottom: 5 },
-    picker: { marginBottom: 15 },
+    container: { flexGrow: 1, padding: 20 },
+    title: { fontSize: 28, fontWeight: "bold", marginBottom: 30, textAlign: "center", color: "#333" },
+    label: { fontWeight: "600", marginBottom: 8, color: "#555" },
+    input: {
+        borderWidth: 1,
+        borderColor: "#ccc",
+        borderRadius: 8,
+        padding: 12,
+        marginBottom: 20,
+        fontSize: 16,
+        backgroundColor: "#f9f9f9"
+    },
+    pickerContainer: {
+        borderWidth: 1,
+        borderColor: "#ccc",
+        borderRadius: 8,
+        marginBottom: 20,
+        backgroundColor: "#f9f9f9",
+        overflow: 'hidden'
+    },
+    buttonContainer: { marginTop: 10 }
 });

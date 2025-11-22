@@ -1,8 +1,16 @@
-import React, { useEffect, useState } from "react";
-import {View, Text, FlatList, Button, StyleSheet, Alert, TouchableOpacity, ActivityIndicator} from "react-native";
-import * as SecureStore from "expo-secure-store";
+import React, { useEffect, useState, useCallback } from "react";
+import {
+    View,
+    Text,
+    FlatList,
+    Button,
+    StyleSheet,
+    ActivityIndicator,
+    RefreshControl,
+    TouchableOpacity
+} from "react-native";
 import { useRouter } from "expo-router";
-import { API_URL } from "@/constants/url";
+import api from "@/app/services/api";
 
 interface Habit {
     id: number;
@@ -14,48 +22,20 @@ interface Habit {
 }
 
 export default function HabitsScreen() {
-    const [habits, setHabits] = useState<Habit[]>([]);
-    const [loading, setLoading] = useState(false);
     const router = useRouter();
+    const [habits, setHabits] = useState<Habit[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
 
     const fetchHabits = async () => {
-        setLoading(true)
         try {
-            const token = await SecureStore.getItemAsync("access_token");
-
-            if (!token) {
-                Alert.alert("Error", "No access token found");
-                router.replace("../login")
-                setLoading(false);
-                return;
-            }
-
-            const response = await fetch(`${API_URL}/habits/`, {
-                headers: { Authorization: `Bearer ${token}` },
-            });
-
-            if(response.status === 401 || response.status === 403){
-                Alert.alert("Session expired", "Please log in again.");
-                router.replace("../login")
-                setLoading(false);
-                return;
-            }
-
-            if (!response.ok) {
-                const data = await response.json().catch(() => ({}));
-                Alert.alert("Error", data.detail || "Failed to fetch habits");
-                router.replace("../home")
-                setLoading(false);
-                return;
-            }
-
-            const data = await response.json();
-            setHabits(data);
+            const response = await api.get<Habit[]>("/habits/");
+            setHabits(response.data);
         } catch (error: any) {
-            Alert.alert("Error", error.message || "Failed to fetch habits");
-        }
-        finally {
+            console.log("Error fetching habits:", error);
+        } finally {
             setLoading(false);
+            setRefreshing(false);
         }
     };
 
@@ -63,32 +43,51 @@ export default function HabitsScreen() {
         fetchHabits();
     }, []);
 
+    const onRefresh = useCallback(() => {
+        setRefreshing(true);
+        fetchHabits();
+    }, []);
+
     const renderItem = ({ item }: { item: Habit }) => (
         <TouchableOpacity
             style={styles.habitItem}
-            onPress={() => router.push(`../habits/${item.id}`)}
+            onPress={() => router.push(`/habits/${item.id}`)}
         >
-            <Text style={styles.habitName}>{item.name}</Text>
-            <Text>
-                Target: {item.target} {item.unit === "time" ? "min" : "reps"}/log | Frequency:{" "}
-                {item.frequency_per_week}/week
+            <View style={styles.habitHeader}>
+                <Text style={styles.habitName}>{item.name}</Text>
+                <Text style={styles.frequencyBadge}>{item.frequency_per_week}/wk</Text>
+            </View>
+            <Text style={styles.habitDetails}>
+                Goal: {item.target} {item.unit === "time" ? "mins" : "reps"}
             </Text>
         </TouchableOpacity>
     );
 
     return (
         <View style={styles.container}>
-            <Button title="Create New Habit" onPress={() => router.push("../habits/create")} />
-            {loading ? (
-                <ActivityIndicator size="large" style={{ marginTop: 20 }} />
+            <View style={styles.createButtonContainer}>
+                <Button
+                    title="+ Create New Habit"
+                    onPress={() => router.push("/habits/create")}
+                />
+            </View>
+
+            {loading && !refreshing ? (
+                <ActivityIndicator size="large" color="#2e78b7" style={{ marginTop: 20 }} />
             ) : habits.length === 0 ? (
-                <Text style={styles.emptyText}>No habits yet.</Text>
+                <View style={styles.emptyContainer}>
+                    <Text style={styles.emptyText}>No habits yet.</Text>
+                    <Text style={styles.subText}>Start simply by creating your first habit!</Text>
+                </View>
             ) : (
                 <FlatList
                     data={habits}
                     keyExtractor={(item) => item.id.toString()}
                     renderItem={renderItem}
-                    contentContainerStyle={{ marginTop: 20 }}
+                    contentContainerStyle={styles.listContent}
+                    refreshControl={
+                        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+                    }
                 />
             )}
         </View>
@@ -96,13 +95,38 @@ export default function HabitsScreen() {
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, padding: 20 },
+    container: { flex: 1, padding: 20, backgroundColor: "#f5f5f5" },
+    createButtonContainer: { marginBottom: 15 },
+    listContent: { paddingBottom: 20 },
     habitItem: {
         padding: 15,
-        borderRadius: 8,
-        backgroundColor: "#f0f0f0",
-        marginBottom: 10,
+        borderRadius: 12,
+        backgroundColor: "white",
+        marginBottom: 12,
+        shadowColor: "#000",
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.1,
+        shadowRadius: 3,
+        elevation: 2,
     },
-    habitName: { fontSize: 18, fontWeight: "bold" },
-    emptyText: { marginTop: 20, fontSize: 16, textAlign: "center"}
+    habitHeader: {
+        flexDirection: "row",
+        justifyContent: "space-between",
+        alignItems: "center",
+        marginBottom: 5
+    },
+    habitName: { fontSize: 18, fontWeight: "600", color: "#333" },
+    frequencyBadge: {
+        fontSize: 12,
+        fontWeight: "bold",
+        color: "#2e78b7",
+        backgroundColor: "#e3f2fd",
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        borderRadius: 10
+    },
+    habitDetails: { color: "#666", fontSize: 14 },
+    emptyContainer: { alignItems: "center", marginTop: 50 },
+    emptyText: { fontSize: 20, fontWeight: "bold", color: "#888" },
+    subText: { fontSize: 14, color: "#aaa", marginTop: 5 }
 });

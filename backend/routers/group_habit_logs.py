@@ -37,6 +37,9 @@ def create_group_log(log: schemas.GroupHabitLogCreate, db: Session = Depends(get
 
     log_datetime = log.date or datetime.now(timezone.utc)
 
+    if log_datetime.tzinfo is None:
+        log_datetime = log_datetime.replace(tzinfo=timezone.utc)
+
     if log_datetime > datetime.now(timezone.utc):
         raise HTTPException(status_code=400, detail="Cannot create log in the future")
 

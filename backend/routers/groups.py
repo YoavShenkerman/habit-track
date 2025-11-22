@@ -554,7 +554,7 @@ def get_group_member_weekly_summary(
         "success_rate": success_rate,
         "ai_summary": ai_summary
     }
-    r.setex(redis_key, timedelta(hours=24), json.dumps(result))
+    r.setex(redis_key, timedelta(hours=24), json.dumps(result, default=str))
 
     return {"cached": False, **result}
 

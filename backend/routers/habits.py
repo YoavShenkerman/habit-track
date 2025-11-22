@@ -213,7 +213,7 @@ def get_weekly_summary(habit_id: int, db: Session = Depends(get_db), current_use
 		"ai_summary": ai_summary
 	}
 
-	r.setex(redis_key, timedelta(hours=24), json.dumps(result))
+	r.setex(redis_key, timedelta(hours=24), json.dumps(result, default=str))
 
 	return {"cached": False, **result}
 

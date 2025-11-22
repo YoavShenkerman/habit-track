@@ -27,6 +27,9 @@ def create_log(habit_log: schemas.HabitLogCreate, db: Session = Depends(get_db),
 
 	log_datetime = habit_log.date or datetime.now(timezone.utc)
 
+	if log_datetime.tzinfo is None:
+		log_datetime = log_datetime.replace(tzinfo=timezone.utc)
+
 	if log_datetime > datetime.now(timezone.utc):
 		raise HTTPException(status_code=400, detail="Cannot create log in the future")
 
