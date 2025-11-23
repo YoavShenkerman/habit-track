@@ -30,6 +30,9 @@ export default function GroupAddLog() {
     const [showDatePicker, setShowDatePicker] = useState(false);
     const [submitting, setSubmitting] = useState(false);
 
+    const minDate = new Date();
+    minDate.setDate(minDate.getDate() - 13);
+
     useEffect(() => {
         const fetchGroupDetails = async () => {
             try {
@@ -141,6 +144,7 @@ export default function GroupAddLog() {
                         display="default"
                         onChange={onChangeDate}
                         maximumDate={new Date()}
+                        minimumDate={minDate}
                     />
                 )}
 
@@ -164,6 +168,7 @@ export default function GroupAddLog() {
                                     display="spinner"
                                     onChange={onChangeDate}
                                     maximumDate={new Date()}
+                                    minimumDate={minDate}
                                     style={{ height: 200 }}
                                 />
                             </View>

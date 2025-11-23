@@ -31,6 +31,9 @@ export default function AddLog() {
 
     const [submitting, setSubmitting] = useState(false);
 
+    const minDate = new Date()
+    minDate.setDate(minDate.getDate() - 13);
+
     useEffect(() => {
         const fetchHabitDetails = async () => {
             try {
@@ -149,6 +152,7 @@ export default function AddLog() {
                         display="default"
                         onChange={onChangeDate}
                         maximumDate={new Date()}
+                        minimumDate={minDate}
                     />
                 )}
 
@@ -174,6 +178,7 @@ export default function AddLog() {
                                     display="spinner"
                                     onChange={onChangeDate}
                                     maximumDate={new Date()}
+                                    minimumDate={minDate}
                                     style={{ height: 200 }}
                                 />
                             </View>
