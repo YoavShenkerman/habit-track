@@ -12,6 +12,8 @@ export default function HabitPage() {
 
     const [habit, setHabit] = useState<any>(null);
     const [stats, setStats] = useState<any>(null);
+    const [logs, setLogs] = useState<any[]>([]); // לוגים עבור הנקודות
+
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
 
@@ -20,13 +22,15 @@ export default function HabitPage() {
 
     const loadHabit = async () => {
         try {
-            const [hRes, stRes] = await Promise.all([
+            const [hRes, stRes, logsRes] = await Promise.all([
                 api.get(`/habits/${id}`),
-                api.get(`/habits/${id}/stats`)
+                api.get(`/habits/${id}/stats`),
+                api.get(`/habit_logs/${id}`)
             ]);
 
             setHabit(hRes.data);
             setStats(stRes.data);
+            setLogs(logsRes.data);
 
         } catch (err: any) {
             console.log(err);
@@ -46,27 +50,23 @@ export default function HabitPage() {
         loadHabit();
     }, [id]);
 
-    const { recentWeeks, allTimeStats } = useMemo(() => {
+    // חישוב סטטיסטיקה כללית
+    const allTimeStats = useMemo(() => {
         if (!stats?.weekly_stats || stats.weekly_stats.length === 0) {
-            return { recentWeeks: [], allTimeStats: null };
+            return null;
         }
 
         const allWeeks = stats.weekly_stats;
-
         const totalWeeks = allWeeks.length;
+
         const sumAvgValue = allWeeks.reduce((acc: number, curr: any) => acc + (curr.avg_value || 0), 0);
         const sumSuccessRate = allWeeks.reduce((acc: number, curr: any) => acc + (curr.success_rate || 0), 0);
 
-        const allTimeStats = {
-            avg_value: sumAvgValue / totalWeeks,
-            success_rate: sumSuccessRate / totalWeeks
+        return {
+            avg_value: totalWeeks > 0 ? sumAvgValue / totalWeeks : 0,
+            success_rate: totalWeeks > 0 ? sumSuccessRate / totalWeeks : 0
         };
-
-        const recentWeeks = [...allWeeks].slice(-2).reverse();
-
-        return { recentWeeks, allTimeStats };
     }, [stats]);
-    // ------------------------
 
     const deleteHabit = async () => {
         Alert.alert(
@@ -98,7 +98,6 @@ export default function HabitPage() {
     };
 
     if (loading && !refreshing) return <ActivityIndicator size="large" color="#2e78b7" style={{ marginTop: 40 }} />;
-
     if (!habit) return <Text style={{ marginTop: 40, textAlign: 'center' }}>Habit not found.</Text>;
 
     return (
@@ -134,12 +133,51 @@ export default function HabitPage() {
             </TouchableOpacity>
 
             <View style={styles.card}>
-                <Text style={styles.sectionHeader}>Habit Details</Text>
+                <Text style={styles.sectionHeaderNoMargin}>Habit Details</Text>
                 <Text style={styles.infoText}>• Type: {habit.unit === "time" ? "Timer" : "Counter"}</Text>
                 <Text style={styles.infoText}>
                     • Goal: {habit.target} {habit.unit === "time" ? "mins" : "reps"} / day
                 </Text>
                 <Text style={styles.infoText}>• Frequency: {habit.frequency_per_week} days / week</Text>
+            </View>
+
+            {/* --- Progress Section (Last 14 Days) --- */}
+            <View style={styles.progressSection}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+                    <Text style={styles.subSectionTitle}>Recent Activity (14 Days)</Text>
+                    <TouchableOpacity onPress={() => router.push(`/habits/${id}/history`)}>
+                        <Text style={{ color: "#2e78b7", fontWeight: "bold" }}>View All</Text>
+                    </TouchableOpacity>
+                </View>
+
+                <View style={styles.recentLogsRow}>
+                    {/* Render dots for last 14 days */}
+                    {Array.from({ length: 14 }).map((_, i) => {
+                        const date = new Date();
+                        date.setDate(date.getDate() - (13 - i));
+                        const dateStr = date.toISOString().split('T')[0];
+
+                        const hasLog = logs.some(log => {
+                            const logDate = log.date ? log.date.split('T')[0] : "";
+                            return logDate === dateStr;
+                        });
+
+                        const isToday = i === 13;
+
+                        return (
+                            <View key={i} style={{ alignItems: "center", width: 20 }}>
+                                <View style={[
+                                    styles.dayDot,
+                                    hasLog ? { backgroundColor: "#4CAF50" } : { backgroundColor: "#ddd" },
+                                    isToday && { borderWidth: 2, borderColor: "#333" }
+                                ]} />
+                                <Text style={{ fontSize: 8, color: "#666", marginTop: 2 }}>
+                                    {date.getDate()}
+                                </Text>
+                            </View>
+                        );
+                    })}
+                </View>
             </View>
 
             {isSunday && (
@@ -170,29 +208,6 @@ export default function HabitPage() {
                     </View>
                 </View>
             )}
-
-            <Text style={styles.sectionHeader}>Recent Weeks</Text>
-            {recentWeeks.length > 0 ? (
-                recentWeeks.map((w: any, idx: number) => (
-                    <TouchableOpacity
-                        key={idx}
-                        onPress={() => router.push({
-                            pathname: `/habits/${id}/history`,
-                            params: {weekStart: w.week}
-                        })}
-                        >
-                    <View key={idx} style={styles.statBox}>
-                        <Text style={styles.weekDate}>Week of: {w.week}</Text>
-                        <View style={styles.statRow}>
-                            <Text>Avg: {w.avg_value?.toFixed(1)}</Text>
-                            <Text>Success: {w.success_rate != null ? (w.success_rate * 100).toFixed(0) + "%" : "0%"}</Text>
-                        </View>
-                    </View>
-                    </TouchableOpacity>
-                ))
-            ) : (
-                <Text style={styles.noStatsText}>No statistics available yet. Start logging!</Text>
-            )}
         </ScrollView>
     );
 }
@@ -201,6 +216,8 @@ const styles = StyleSheet.create({
     container: { padding: 16, backgroundColor: '#f9f9f9', flexGrow: 1 },
     title: { fontSize: 32, fontWeight: "bold", marginBottom: 20, color: '#333' },
     sectionHeader: { fontSize: 20, marginTop: 25, marginBottom: 10, fontWeight: "700", color: "#444" },
+    sectionHeaderNoMargin: { fontSize: 20, marginBottom: 10, fontWeight: "700", color: "#444" },
+    subSectionTitle: { fontSize: 16, fontWeight: "bold", color: "#555" },
 
     row: { flexDirection: "row", gap: 12, marginBottom: 15 },
     editBtn: { flex: 1, backgroundColor: "#FF9800", padding: 12, borderRadius: 8, alignItems: "center" },
@@ -210,22 +227,29 @@ const styles = StyleSheet.create({
     logBtn: { backgroundColor: "#2196F3", padding: 16, borderRadius: 12, alignItems: "center", marginVertical: 10, elevation: 2 },
     logBtnText: { color: "white", fontWeight: "bold", fontSize: 18 },
 
-    card: { backgroundColor: 'white', padding: 15, borderRadius: 10, elevation: 1 },
+    card: { backgroundColor: 'white', padding: 15, borderRadius: 10, elevation: 1, marginBottom: 15 },
     infoText: { fontSize: 16, marginBottom: 6, color: '#555' },
 
-    statBox: { padding: 15, backgroundColor: "white", borderRadius: 10, marginBottom: 10, elevation: 1 },
-    weekDate: { fontWeight: 'bold', marginBottom: 5, color: '#333' },
-    statRow: { flexDirection: 'row', justifyContent: 'space-between' },
-    noStatsText: { color: '#888', fontStyle: 'italic', marginTop: 5 },
+    // Progress Section
+    progressSection: { marginBottom: 15 },
+    recentLogsRow: {
+        flexDirection: "row",
+        justifyContent: "space-between",
+        backgroundColor: "white",
+        padding: 15,
+        borderRadius: 8,
+        elevation: 1
+    },
+    dayDot: { width: 12, height: 12, borderRadius: 6, marginBottom: 2 },
 
-    summaryBtn: { marginTop: 30, backgroundColor: "#673AB7", padding: 15, borderRadius: 12, alignItems: "center", elevation: 3 },
+    summaryBtn: { marginTop: 15, backgroundColor: "#673AB7", padding: 15, borderRadius: 12, alignItems: "center", elevation: 3 },
 
-    // סגנונות חדשים לסטטיסטיקה כללית
+    // All Time Stats
     allTimeContainer: { marginTop: 10 },
     allTimeRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
     allTimeBox: {
         flex: 1,
-        backgroundColor: '#e3f2fd', // כחול בהיר מאוד
+        backgroundColor: '#e3f2fd',
         padding: 15,
         borderRadius: 10,
         alignItems: 'center',

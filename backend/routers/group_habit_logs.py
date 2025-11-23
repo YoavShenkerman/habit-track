@@ -91,7 +91,7 @@ def get_group_logs(group_id: int, db: Session = Depends(get_db), current_user: U
     logs = (db.query(GroupHabitLog)
             .filter(GroupHabitLog.group_id == group_id,
                     GroupHabitLog.user_id == current_user.id)
-            .order_by(GroupHabitLog.date.asc())
+            .order_by(GroupHabitLog.date.desc())
             .all())
     return logs
 

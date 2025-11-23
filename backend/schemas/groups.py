@@ -68,6 +68,7 @@ class GroupDetail(BaseModel):
     code: str
     habit: GroupHabitOut
     members: List[UserOut]
+    admin_id: int
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
@@ -101,8 +102,6 @@ class MyJoinRequestOut(BaseModel):
 # -------------------------------------------------------
 
 class GroupHabitUpdate(BaseModel):
-    name: Optional[str] = None
-    unit: Optional[str] = None
     target: Optional[int] = None
     frequency_per_week: Optional[int] = None
 

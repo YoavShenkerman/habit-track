@@ -258,7 +258,8 @@ def get_group_detail(group_id: int, db: Session = Depends(get_db), current_user=
         name=group.name,
         code=group.code,
         habit=group.habit,
-        members=members
+        members=members,
+        admin_id=group.admin_id
     )
 
 # Leave certain group
@@ -323,12 +324,6 @@ def update_group(group_id: int, group_update: schemas.GroupUpdate, db: Session =
     if group_update.habit:
         group_habit = db.query(GroupHabit).filter(GroupHabit.group_id == group.id).first()
         if group_habit:
-            if group_update.habit.name is not None:
-                group_habit.name = group_update.habit.name
-            if group_update.habit.unit is not None:
-                if group_update.habit.unit not in ["time", "count"]:
-                    raise HTTPException(status_code=400, detail="Unit must be 'time' or 'count'")
-                group_habit.unit = group_update.habit.unit
             if group_update.habit.target is not None:
                 if group_update.habit.target <= 0:
                     raise HTTPException(status_code=400, detail="Target must be positive")
@@ -348,7 +343,8 @@ def update_group(group_id: int, group_update: schemas.GroupUpdate, db: Session =
         name=group.name,
         code=group.code,
         habit=group.habit,
-        members=members
+        members=members,
+        admin_id = group.admin_id
     )
 
 
@@ -425,7 +421,10 @@ def remove_member(
     if data.user_id == group.admin_id:
         raise HTTPException(status_code=400, detail="Cannot remove the admin from the group")
 
-    membership = get_membership(group_id, db, current_user)
+    membership = db.query(GroupMember).filter(
+	    GroupMember.group_id == group_id,
+	    GroupMember.user_id == data.user_id
+    ).first()
 
     if not membership:
         raise HTTPException(status_code=404, detail="User is not a member of the group")
