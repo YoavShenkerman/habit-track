@@ -129,18 +129,6 @@ export default function EditHabit() {
                     onChangeText={setName}
                 />
 
-                <Text style={styles.label}>Unit</Text>
-                <View style={styles.pickerContainer}>
-                    <Picker
-                        selectedValue={unit}
-                        onValueChange={(itemValue) => setUnit(itemValue as "time" | "count")}
-                        mode="dropdown"
-                    >
-                        <Picker.Item label="Time (minutes)" value="time" />
-                        <Picker.Item label="Count (reps)" value="count" />
-                    </Picker>
-                </View>
-
                 <Text style={styles.label}>Target ({unit === 'time' ? 'minutes' : 'times'} per day)</Text>
                 <TextInput
                     style={styles.input}
