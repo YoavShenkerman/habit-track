@@ -33,9 +33,15 @@ def create_log(habit_log: schemas.HabitLogCreate, db: Session = Depends(get_db),
 	if log_datetime > datetime.now(timezone.utc):
 		raise HTTPException(status_code=400, detail="Cannot create log in the future")
 
+	target_date = log_datetime.date()
+
+	start_of_day = datetime.combine(target_date, datetime.min.time()).replace(tzinfo=timezone.utc)
+	end_of_day = datetime.combine(target_date, datetime.max.time()).replace(tzinfo=timezone.utc)
+
 	existing_log = db.query(HabitLog).filter(
 		HabitLog.habit_id == habit.id,
-		cast(HabitLog.date, Date) == log_datetime.date()
+		HabitLog.date >= start_of_day,
+		HabitLog.date <= end_of_day
 	).first()
 
 	if existing_log:

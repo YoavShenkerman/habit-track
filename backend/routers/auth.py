@@ -306,3 +306,8 @@ def reset_password(token: str = Form(...), new_password: str = Form(...), db: Se
 	db.commit()
 
 	return HTMLResponse("<h3>Password reset successfully!</h3>")
+
+
+@router.get("/get_user_name")
+def get_user_name(current_user=Depends(get_current_user)):
+	return {"name": current_user.name}

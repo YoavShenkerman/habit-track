@@ -43,10 +43,16 @@ def create_group_log(log: schemas.GroupHabitLogCreate, db: Session = Depends(get
     if log_datetime > datetime.now(timezone.utc):
         raise HTTPException(status_code=400, detail="Cannot create log in the future")
 
+    target_date = log_datetime.date()
+
+    start_of_day = datetime.combine(target_date, datetime.min.time()).replace(tzinfo=timezone.utc)
+    end_of_day = datetime.combine(target_date, datetime.max.time()).replace(tzinfo=timezone.utc)
+
     existing_log = db.query(GroupHabitLog).filter(
         GroupHabitLog.group_habit_id == group_habit.id,
         GroupHabitLog.user_id == current_user.id,
-        cast(GroupHabitLog.date, Date) == log_datetime.date()
+        GroupHabitLog.date >= start_of_day,
+        GroupHabitLog.date <= end_of_day
     ).first()
 
     now = datetime.now(timezone.utc)

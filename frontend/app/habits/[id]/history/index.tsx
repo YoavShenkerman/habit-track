@@ -136,7 +136,7 @@ export default function HistoryPage() {
         return (
             <View style={styles.logItem}>
                 <View style={styles.logInfo}>
-                    <Text style={styles.logDate}>{dateStr} • {timeStr}</Text>
+                    <Text style={styles.logDate}>{dateStr}</Text>
                     <Text style={styles.logValue}>
                         Value: <Text style={{ color: "#2e78b7" }}>{item.value}</Text>
                     </Text>

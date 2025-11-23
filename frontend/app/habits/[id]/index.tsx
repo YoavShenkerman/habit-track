@@ -12,7 +12,7 @@ export default function HabitPage() {
 
     const [habit, setHabit] = useState<any>(null);
     const [stats, setStats] = useState<any>(null);
-    const [logs, setLogs] = useState<any[]>([]); // לוגים עבור הנקודות
+    const [logs, setLogs] = useState<any[]>([]);
 
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
@@ -50,23 +50,43 @@ export default function HabitPage() {
         loadHabit();
     }, [id]);
 
-    // חישוב סטטיסטיקה כללית
-    const allTimeStats = useMemo(() => {
+    // --- חישוב סטטיסטיקה (גם כללית וגם שבועיים אחרונים) ---
+    const { allTimeStats, recentStats } = useMemo(() => {
         if (!stats?.weekly_stats || stats.weekly_stats.length === 0) {
-            return null;
+            return { allTimeStats: null, recentStats: null };
         }
 
         const allWeeks = stats.weekly_stats;
         const totalWeeks = allWeeks.length;
 
+        // 1. חישוב All Time
         const sumAvgValue = allWeeks.reduce((acc: number, curr: any) => acc + (curr.avg_value || 0), 0);
         const sumSuccessRate = allWeeks.reduce((acc: number, curr: any) => acc + (curr.success_rate || 0), 0);
 
-        return {
+        const allTime = {
             avg_value: totalWeeks > 0 ? sumAvgValue / totalWeeks : 0,
             success_rate: totalWeeks > 0 ? sumSuccessRate / totalWeeks : 0
         };
+
+        // 2. חישוב Last 2 Weeks
+        // לוקחים את 2 האיברים האחרונים במערך
+        const lastTwoWeeks = allWeeks.slice(-2);
+        const countRecent = lastTwoWeeks.length;
+
+        const sumRecentAvg = lastTwoWeeks.reduce((acc: number, curr: any) => acc + (curr.avg_value || 0), 0);
+        const sumRecentSuccess = lastTwoWeeks.reduce((acc: number, curr: any) => acc + (curr.success_rate || 0), 0);
+
+        const recent = countRecent > 0 ? {
+            avg_value: sumRecentAvg / countRecent,
+            success_rate: sumRecentSuccess / countRecent
+        } : null;
+
+        return {
+            allTimeStats: allTime,
+            recentStats: recent
+        };
     }, [stats]);
+    // -------------------------------------------------------
 
     const deleteHabit = async () => {
         Alert.alert(
@@ -141,7 +161,7 @@ export default function HabitPage() {
                 <Text style={styles.infoText}>• Frequency: {habit.frequency_per_week} days / week</Text>
             </View>
 
-            {/* --- Progress Section (Last 14 Days) --- */}
+            {/* --- Progress Section (Last 14 Days Dots) --- */}
             <View style={styles.progressSection}>
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
                     <Text style={styles.subSectionTitle}>Recent Activity (14 Days)</Text>
@@ -151,24 +171,37 @@ export default function HabitPage() {
                 </View>
 
                 <View style={styles.recentLogsRow}>
-                    {/* Render dots for last 14 days */}
                     {Array.from({ length: 14 }).map((_, i) => {
                         const date = new Date();
                         date.setDate(date.getDate() - (13 - i));
-                        const dateStr = date.toISOString().split('T')[0];
 
-                        const hasLog = logs.some(log => {
+                        const year = date.getFullYear();
+                        const month = String(date.getMonth() + 1).padStart(2, '0');
+                        const day = String(date.getDate()).padStart(2, '0');
+                        const dateStr = `${year}-${month}-${day}`;
+
+                        const dailyLog = logs.find(log => {
                             const logDate = log.date ? log.date.split('T')[0] : "";
                             return logDate === dateStr;
                         });
 
+                        let dotColor = "#ddd";
+
+                        if(dailyLog) {
+                            const target = habit.target || 0;
+                            if(dailyLog.value >= target) {
+                                dotColor = "#4CAF50"; // Green for success
+                            } else {
+                                dotColor = "#FFC107"; // Amber for logged but not met
+                            }
+                        }
                         const isToday = i === 13;
 
                         return (
                             <View key={i} style={{ alignItems: "center", width: 20 }}>
                                 <View style={[
                                     styles.dayDot,
-                                    hasLog ? { backgroundColor: "#4CAF50" } : { backgroundColor: "#ddd" },
+                                    { backgroundColor: dotColor},
                                     isToday && { borderWidth: 2, borderColor: "#333" }
                                 ]} />
                                 <Text style={{ fontSize: 8, color: "#666", marginTop: 2 }}>
@@ -189,19 +222,42 @@ export default function HabitPage() {
                 </TouchableOpacity>
             )}
 
+            {/* --- Last 2 Weeks Stats (NEW) --- */}
+            {recentStats && (
+                <View style={styles.statsContainer}>
+                    <Text style={styles.sectionHeader}>Last 2 Weeks Performance</Text>
+                    <View style={styles.statsRow}>
+                        {/* שינוי צבע רקע קל כדי להבדיל מה-All Time */}
+                        <View style={[styles.statsBox, { backgroundColor: '#e8f5e9', borderColor: '#c8e6c9' }]}>
+                            <Text style={styles.statsLabel}>Avg Value</Text>
+                            <Text style={[styles.statsValue, { color: '#2e7d32' }]}>
+                                {recentStats.avg_value.toFixed(1)}
+                            </Text>
+                        </View>
+                        <View style={[styles.statsBox, { backgroundColor: '#e8f5e9', borderColor: '#c8e6c9' }]}>
+                            <Text style={styles.statsLabel}>Success Rate</Text>
+                            <Text style={[styles.statsValue, { color: '#2e7d32' }]}>
+                                {(recentStats.success_rate * 100).toFixed(0)}%
+                            </Text>
+                        </View>
+                    </View>
+                </View>
+            )}
+
+            {/* --- All-Time Stats --- */}
             {allTimeStats && (
-                <View style={styles.allTimeContainer}>
+                <View style={styles.statsContainer}>
                     <Text style={styles.sectionHeader}>All-Time Performance</Text>
-                    <View style={styles.allTimeRow}>
-                        <View style={styles.allTimeBox}>
-                            <Text style={styles.allTimeLabel}>Avg Value</Text>
-                            <Text style={styles.allTimeValue}>
+                    <View style={styles.statsRow}>
+                        <View style={styles.statsBox}>
+                            <Text style={styles.statsLabel}>Avg Value</Text>
+                            <Text style={styles.statsValue}>
                                 {allTimeStats.avg_value.toFixed(1)}
                             </Text>
                         </View>
-                        <View style={styles.allTimeBox}>
-                            <Text style={styles.allTimeLabel}>Success Rate</Text>
-                            <Text style={styles.allTimeValue}>
+                        <View style={styles.statsBox}>
+                            <Text style={styles.statsLabel}>Success Rate</Text>
+                            <Text style={styles.statsValue}>
                                 {(allTimeStats.success_rate * 100).toFixed(0)}%
                             </Text>
                         </View>
@@ -215,7 +271,7 @@ export default function HabitPage() {
 const styles = StyleSheet.create({
     container: { padding: 16, backgroundColor: '#f9f9f9', flexGrow: 1 },
     title: { fontSize: 32, fontWeight: "bold", marginBottom: 20, color: '#333' },
-    sectionHeader: { fontSize: 20, marginTop: 25, marginBottom: 10, fontWeight: "700", color: "#444" },
+    sectionHeader: { fontSize: 20, marginTop: 10, marginBottom: 10, fontWeight: "700", color: "#444" },
     sectionHeaderNoMargin: { fontSize: 20, marginBottom: 10, fontWeight: "700", color: "#444" },
     subSectionTitle: { fontSize: 16, fontWeight: "bold", color: "#555" },
 
@@ -244,12 +300,12 @@ const styles = StyleSheet.create({
 
     summaryBtn: { marginTop: 15, backgroundColor: "#673AB7", padding: 15, borderRadius: 12, alignItems: "center", elevation: 3 },
 
-    // All Time Stats
-    allTimeContainer: { marginTop: 10 },
-    allTimeRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
-    allTimeBox: {
+    // Stats Styles (Generic for both sections)
+    statsContainer: { marginTop: 15 },
+    statsRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
+    statsBox: {
         flex: 1,
-        backgroundColor: '#e3f2fd',
+        backgroundColor: '#e3f2fd', // ברירת מחדל כחול
         padding: 15,
         borderRadius: 10,
         alignItems: 'center',
@@ -257,6 +313,6 @@ const styles = StyleSheet.create({
         borderWidth: 1,
         borderColor: '#bbdefb'
     },
-    allTimeLabel: { fontSize: 14, color: '#555', marginBottom: 5 },
-    allTimeValue: { fontSize: 24, fontWeight: 'bold', color: '#1565c0' }
+    statsLabel: { fontSize: 14, color: '#555', marginBottom: 5 },
+    statsValue: { fontSize: 24, fontWeight: 'bold', color: '#1565c0' }
 });

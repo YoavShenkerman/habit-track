@@ -1,14 +1,14 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useState, useMemo } from "react";
 import {
     View,
     Text,
     StyleSheet,
     ActivityIndicator,
     TouchableOpacity,
-    FlatList,
     Alert,
     Share,
-    RefreshControl
+    RefreshControl,
+    ScrollView
 } from "react-native";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -33,7 +33,8 @@ interface GroupDetail {
 interface LeaderboardEntry {
     user_id: number;
     user_name: string;
-    monthly_log_sum: number;
+    monthly_log_sum?: number;
+    alltime_log_sum?: number;
 }
 
 export default function GroupDashboard() {
@@ -41,33 +42,52 @@ export default function GroupDashboard() {
     const { id } = useLocalSearchParams();
 
     const [group, setGroup] = useState<GroupDetail | null>(null);
-    const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
 
-    // --- State חדש ללוגים האישיים ---
+    const [monthlyLeaderboard, setMonthlyLeaderboard] = useState<LeaderboardEntry[]>([]);
+    const [allTimeLeaderboard, setAllTimeLeaderboard] = useState<LeaderboardEntry[]>([]);
+
     const [myLogs, setMyLogs] = useState<any[]>([]);
+    const [myStats, setMyStats] = useState<any>(null); // State לסטטיסטיקות אישיות
 
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [currentUserId, setCurrentUserId] = useState<number | null>(null);
 
+    const isSunday = new Date().getDay() === 0;
+
     const fetchData = async () => {
         try {
+            let userId = null;
             const token = await SecureStore.getItemAsync("access_token");
             if (token) {
                 const decoded: any = jwtDecode(token);
-                setCurrentUserId(decoded.user_id);
+                userId = decoded.user_id;
+                setCurrentUserId(userId);
             }
 
-            // --- הבאת כל הנתונים במקביל (כולל הלוגים האישיים) ---
-            const [groupRes, boardRes, logsRes] = await Promise.all([
+            // בניית מערך הבקשות
+            const promises: Promise<any>[] = [
                 api.get<GroupDetail>(`/groups/${id}`),
                 api.get<{ leaderboard: LeaderboardEntry[] }>(`/groups/${id}/leaderboard/monthly`),
-                api.get<any[]>(`/group_habit_logs/${id}`) // <--- נתיב חדש
-            ]);
+                api.get<{ leaderboard: LeaderboardEntry[] }>(`/groups/${id}/leaderboard/alltime`),
+                api.get<any[]>(`/group_habit_logs/${id}`)
+            ];
 
-            setGroup(groupRes.data);
-            setLeaderboard(boardRes.data.leaderboard);
-            setMyLogs(logsRes.data);
+            // אם יש לנו יוזר, נביא גם את הסטטיסטיקות האישיות שלו בקבוצה
+            if (userId) {
+                promises.push(api.get(`/groups/${id}/members/${userId}/stats`));
+            }
+
+            const results = await Promise.all(promises);
+
+            setGroup(results[0].data);
+            setMonthlyLeaderboard(results[1].data.leaderboard);
+            setAllTimeLeaderboard(results[2].data.leaderboard);
+            setMyLogs(results[3].data);
+
+            if (userId && results[4]) {
+                setMyStats(results[4].data);
+            }
 
         } catch (error) {
             console.log("Error loading group", error);
@@ -90,6 +110,43 @@ export default function GroupDashboard() {
         fetchData();
     };
 
+    // --- חישוב סטטיסטיקה אישית (כמו ב-HabitPage) ---
+    const { allTimeStats, recentStats } = useMemo(() => {
+        if (!myStats?.weekly_stats || myStats.weekly_stats.length === 0) {
+            return { allTimeStats: null, recentStats: null };
+        }
+
+        const allWeeks = myStats.weekly_stats;
+        const totalWeeks = allWeeks.length;
+
+        // 1. חישוב All Time
+        const sumAvgValue = allWeeks.reduce((acc: number, curr: any) => acc + (curr.avg_value || 0), 0);
+        const sumSuccessRate = allWeeks.reduce((acc: number, curr: any) => acc + (curr.success_rate || 0), 0);
+
+        const allTime = {
+            avg_value: totalWeeks > 0 ? sumAvgValue / totalWeeks : 0,
+            success_rate: totalWeeks > 0 ? sumSuccessRate / totalWeeks : 0
+        };
+
+        // 2. חישוב Last 2 Weeks
+        const lastTwoWeeks = allWeeks.slice(-2);
+        const countRecent = lastTwoWeeks.length;
+
+        const sumRecentAvg = lastTwoWeeks.reduce((acc: number, curr: any) => acc + (curr.avg_value || 0), 0);
+        const sumRecentSuccess = lastTwoWeeks.reduce((acc: number, curr: any) => acc + (curr.success_rate || 0), 0);
+
+        const recent = countRecent > 0 ? {
+            avg_value: sumRecentAvg / countRecent,
+            success_rate: sumRecentSuccess / countRecent
+        } : null;
+
+        return {
+            allTimeStats: allTime,
+            recentStats: recent
+        };
+    }, [myStats]);
+    // -------------------------------------------------------
+
     const copyCodeToClipboard = async () => {
         if (group?.code) {
             await Clipboard.setStringAsync(group.code);
@@ -109,66 +166,58 @@ export default function GroupDashboard() {
     };
 
     const handleLeaveGroup = async () => {
-        Alert.alert(
-            "Leave Group",
-            "Are you sure you want to leave this group?",
-            [
-                { text: "Cancel", style: "cancel" },
-                {
-                    text: "Leave",
-                    style: "destructive",
-                    onPress: async () => {
-                        try {
-                            await api.post(`/groups/${id}/leave`);
-                            router.replace("/groups");
-                        } catch (error: any) {
-                            const msg = error.response?.data?.detail || "Failed to leave group";
-                            Alert.alert("Error", msg);
-                        }
+        Alert.alert("Leave Group", "Are you sure?", [
+            { text: "Cancel", style: "cancel" },
+            {
+                text: "Leave",
+                style: "destructive",
+                onPress: async () => {
+                    try {
+                        await api.post(`/groups/${id}/leave`);
+                        router.replace("/groups");
+                    } catch (error: any) {
+                        Alert.alert("Error", "Failed to leave group");
                     }
                 }
-            ]
-        );
+            }
+        ]);
     };
 
     const handleDeleteGroup = async () => {
-        Alert.alert(
-            "Delete Group",
-            "Are you sure? This will delete the group and all logs for everyone. This action cannot be undone.",
-            [
-                { text: "Cancel", style: "cancel" },
-                {
-                    text: "Delete Group",
-                    style: "destructive",
-                    onPress: async () => {
-                        try {
-                            await api.delete(`/groups/${id}`);
-                            Alert.alert("Deleted", "Group has been deleted.");
-                            router.replace("/groups");
-                        } catch (error: any) {
-                            Alert.alert("Error", "Failed to delete group");
-                        }
+        Alert.alert("Delete Group", "Are you sure? This action cannot be undone.", [
+            { text: "Cancel", style: "cancel" },
+            {
+                text: "Delete Group",
+                style: "destructive",
+                onPress: async () => {
+                    try {
+                        await api.delete(`/groups/${id}`);
+                        router.replace("/groups");
+                    } catch (error: any) {
+                        Alert.alert("Error", "Failed to delete group");
                     }
                 }
-            ]
-        );
+            }
+        ]);
     };
 
-    const renderLeaderboardItem = ({ item, index }: { item: LeaderboardEntry, index: number }) => {
+    const renderLeaderboardRow = (item: LeaderboardEntry, index: number, type: 'monthly' | 'alltime') => {
         let rankIcon = null;
         if (index === 0) rankIcon = "🥇";
         else if (index === 1) rankIcon = "🥈";
         else if (index === 2) rankIcon = "🥉";
         else rankIcon = `${index + 1}.`;
 
+        const value = type === 'monthly' ? item.monthly_log_sum : item.alltime_log_sum;
+
         return (
-            <View style={styles.leaderboardRow}>
+            <View key={item.user_id} style={styles.leaderboardRow}>
                 <View style={styles.rankContainer}>
                     <Text style={styles.rankText}>{rankIcon}</Text>
                     <Text style={styles.memberName}>{item.user_name}</Text>
                 </View>
                 <Text style={styles.scoreText}>
-                    {item.monthly_log_sum} {group?.habit.unit === 'time' ? 'mins' : 'reps'}
+                    {value ?? 0} {group?.habit.unit === 'time' ? 'mins' : 'reps'}
                 </Text>
             </View>
         );
@@ -180,8 +229,11 @@ export default function GroupDashboard() {
     const isAdmin = currentUserId === group.admin_id;
 
     return (
-        <View style={styles.container}>
-            {/* Header Section */}
+        <ScrollView
+            style={styles.container}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        >
+            {/* Header */}
             <View style={styles.header}>
                 <View style={styles.headerTopRow}>
                     <Text style={styles.groupName}>{group.name}</Text>
@@ -214,7 +266,6 @@ export default function GroupDashboard() {
                         <Text style={styles.headerActionText}>Members</Text>
                     </TouchableOpacity>
 
-                    {/* ------------- כפתור ניהול בקשות לאדמין ------------- */}
                     {isAdmin && (
                         <>
                             <View style={styles.separator} />
@@ -230,7 +281,7 @@ export default function GroupDashboard() {
                 </View>
             </View>
 
-            {/* Habit Challenge Card */}
+            {/* Challenge Card */}
             <View style={styles.habitCard}>
                 <Text style={styles.cardTitle}>The Challenge</Text>
                 <Text style={styles.habitName}>{group.habit.name}</Text>
@@ -246,7 +297,19 @@ export default function GroupDashboard() {
                 </TouchableOpacity>
             </View>
 
-            {/* --- New Section: My Personal Progress --- */}
+            {/* --- AI Weekly Summary --- */}
+            {isSunday && (
+                <View style={{ marginHorizontal: 16, marginBottom: 15 }}>
+                    <TouchableOpacity
+                        style={styles.summaryBtn}
+                        onPress={() => router.push(`/groups/${id}/weekly_summary`)}
+                    >
+                        <Text style={styles.summaryBtnText}>✨ View My Weekly AI Summary!</Text>
+                    </TouchableOpacity>
+                </View>
+            )}
+
+            {/* --- My Progress (Dots) --- */}
             <View style={styles.sectionContainer}>
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
                     <Text style={styles.sectionTitle}>My Progress (Last 14 Days)</Text>
@@ -256,18 +319,30 @@ export default function GroupDashboard() {
                 </View>
 
                 <View style={styles.recentLogsRow}>
-                    {/* Render dots for last 14 days */}
                     {Array.from({ length: 14 }).map((_, i) => {
                         const date = new Date();
-                        date.setDate(date.getDate() - (13 - i)); // ממינוס 13 עד היום
-                        const dateStr = date.toISOString().split('T')[0];
+                        date.setDate(date.getDate() - (13 - i));
 
-                        // בדיקה אם קיים לוג בתאריך הזה בלוגים שלי
-                        // שים לב: זה מניח שהפורמט מהשרת הוא YYYY-MM-DD ב-date, או התחלה של created_at
-                        const hasLog = myLogs.some(log => {
+                        const year = date.getFullYear();
+                        const month = String(date.getMonth() + 1).padStart(2, '0');
+                        const day = String(date.getDate()).padStart(2, '0');
+                        const dateStr = `${year}-${month}-${day}`;
+
+                        const dailyLog = myLogs.find(log => {
                             const logDate = log.date ? log.date.split('T')[0] : "";
                             return logDate === dateStr;
                         });
+
+                        let dotColor = "#ddd";
+                        if (dailyLog) {
+                            const target = group?.habit.target || 0
+
+                            if (dailyLog.value >= target) {
+                                dotColor = "#4CAF50"; // Green for success
+                            } else{
+                                dotColor = "#FFC107"; // Amber for logged but below target
+                            }
+                        }
 
                         const isToday = i === 13;
 
@@ -275,7 +350,7 @@ export default function GroupDashboard() {
                             <View key={i} style={{ alignItems: "center", width: 20 }}>
                                 <View style={[
                                     styles.dayDot,
-                                    hasLog ? { backgroundColor: "#4CAF50" } : { backgroundColor: "#ddd" },
+                                    { backgroundColor: dotColor },
                                     isToday && { borderWidth: 2, borderColor: "#333" }
                                 ]} />
                                 <Text style={{ fontSize: 8, color: "#666", marginTop: 2 }}>
@@ -287,19 +362,69 @@ export default function GroupDashboard() {
                 </View>
             </View>
 
-            {/* Leaderboard */}
+            {/* --- Last 2 Weeks Stats (Personal) --- */}
+            {recentStats && (
+                <View style={styles.statsContainer}>
+                    <Text style={styles.statsHeader}>My Last 2 Weeks Performance</Text>
+                    <View style={styles.statsRow}>
+                        <View style={[styles.statsBox, { backgroundColor: '#e8f5e9', borderColor: '#c8e6c9' }]}>
+                            <Text style={styles.statsLabel}>Avg Value</Text>
+                            <Text style={[styles.statsValue, { color: '#2e7d32' }]}>
+                                {recentStats.avg_value.toFixed(1)}
+                            </Text>
+                        </View>
+                        <View style={[styles.statsBox, { backgroundColor: '#e8f5e9', borderColor: '#c8e6c9' }]}>
+                            <Text style={styles.statsLabel}>Success Rate</Text>
+                            <Text style={[styles.statsValue, { color: '#2e7d32' }]}>
+                                {(recentStats.success_rate * 100).toFixed(0)}%
+                            </Text>
+                        </View>
+                    </View>
+                </View>
+            )}
+
+            {/* --- All-Time Stats (Personal) --- */}
+            {allTimeStats && (
+                <View style={styles.statsContainer}>
+                    <Text style={styles.statsHeader}>My All-Time Performance</Text>
+                    <View style={styles.statsRow}>
+                        <View style={styles.statsBox}>
+                            <Text style={styles.statsLabel}>Avg Value</Text>
+                            <Text style={styles.statsValue}>
+                                {allTimeStats.avg_value.toFixed(1)}
+                            </Text>
+                        </View>
+                        <View style={styles.statsBox}>
+                            <Text style={styles.statsLabel}>Success Rate</Text>
+                            <Text style={styles.statsValue}>
+                                {(allTimeStats.success_rate * 100).toFixed(0)}%
+                            </Text>
+                        </View>
+                    </View>
+                </View>
+            )}
+
+            {/* --- Monthly Leaderboard --- */}
             <View style={styles.leaderboardContainer}>
                 <Text style={styles.sectionTitle}>🏆 Monthly Leaderboard</Text>
-                <FlatList
-                    data={leaderboard}
-                    keyExtractor={(item) => item.user_id.toString()}
-                    renderItem={renderLeaderboardItem}
-                    refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-                    ListEmptyComponent={<Text style={styles.emptyText}>No activity yet this month.</Text>}
-                />
+                {monthlyLeaderboard.length > 0 ? (
+                    monthlyLeaderboard.map((item, index) => renderLeaderboardRow(item, index, 'monthly'))
+                ) : (
+                    <Text style={styles.emptyText}>No activity yet this month.</Text>
+                )}
             </View>
 
-            {/* Footer Actions */}
+            {/* --- All-Time Leaderboard --- */}
+            <View style={styles.leaderboardContainer}>
+                <Text style={styles.sectionTitle}>🔥 All-Time Leaderboard</Text>
+                {allTimeLeaderboard.length > 0 ? (
+                    allTimeLeaderboard.map((item, index) => renderLeaderboardRow(item, index, 'alltime'))
+                ) : (
+                    <Text style={styles.emptyText}>No activity yet.</Text>
+                )}
+            </View>
+
+            {/* Footer */}
             <View style={styles.footer}>
                 {isAdmin ? (
                     <TouchableOpacity onPress={handleDeleteGroup} style={styles.deleteGroupBtn}>
@@ -312,7 +437,7 @@ export default function GroupDashboard() {
                     </TouchableOpacity>
                 )}
             </View>
-        </View>
+        </ScrollView>
     );
 }
 
@@ -347,7 +472,7 @@ const styles = StyleSheet.create({
     headerActionText: { color: "#2e78b7", fontWeight: "600" },
     separator: { width: 1, height: 15, backgroundColor: "#ccc", marginHorizontal: 15 },
 
-    // Habit Card
+    // Cards
     habitCard: { margin: 16, padding: 20, backgroundColor: "white", borderRadius: 12, elevation: 3 },
     cardTitle: { fontSize: 14, color: "#888", fontWeight: "bold", marginBottom: 5, textTransform: "uppercase" },
     habitName: { fontSize: 22, fontWeight: "bold", color: "#333", marginBottom: 5 },
@@ -355,45 +480,45 @@ const styles = StyleSheet.create({
     logButton: { backgroundColor: "#4CAF50", padding: 12, borderRadius: 8, alignItems: "center" },
     logButtonText: { color: "white", fontWeight: "bold", fontSize: 16 },
 
-    // My Progress Styles (New)
+    // AI Button
+    summaryBtn: { backgroundColor: "#673AB7", padding: 15, borderRadius: 12, alignItems: "center", elevation: 3 },
+    summaryBtnText: { color: "white", fontWeight: "bold", fontSize: 16 },
+
+    // My Progress
     sectionContainer: { marginHorizontal: 16, marginBottom: 20 },
-    recentLogsRow: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        backgroundColor: "white",
-        padding: 15,
-        borderRadius: 8
-    },
+    sectionTitle: { fontSize: 18, fontWeight: "bold", marginBottom: 10, color: "#444" },
+    recentLogsRow: { flexDirection: "row", justifyContent: "space-between", backgroundColor: "white", padding: 15, borderRadius: 8 },
     dayDot: { width: 12, height: 12, borderRadius: 6, marginBottom: 2 },
 
-    // Leaderboard
-    leaderboardContainer: { flex: 1, marginHorizontal: 16 },
-    sectionTitle: { fontSize: 18, fontWeight: "bold", marginBottom: 10, color: "#444" },
-    leaderboardRow: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "center",
-        backgroundColor: "white",
+    // Stats Styles (Personal)
+    statsContainer: { marginHorizontal: 16, marginBottom: 20 },
+    statsHeader: { fontSize: 18, fontWeight: "bold", marginBottom: 10, color: "#444" },
+    statsRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
+    statsBox: {
+        flex: 1,
+        backgroundColor: '#e3f2fd',
         padding: 15,
-        borderRadius: 8,
-        marginBottom: 8
+        borderRadius: 10,
+        alignItems: 'center',
+        elevation: 1,
+        borderWidth: 1,
+        borderColor: '#bbdefb'
     },
+    statsLabel: { fontSize: 14, color: '#555', marginBottom: 5 },
+    statsValue: { fontSize: 24, fontWeight: 'bold', color: '#1565c0' },
+
+    // Leaderboards
+    leaderboardContainer: { marginHorizontal: 16, marginBottom: 20 },
+    leaderboardRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", backgroundColor: "white", padding: 15, borderRadius: 8, marginBottom: 8 },
     rankContainer: { flexDirection: "row", alignItems: "center" },
     rankText: { fontSize: 18, marginRight: 10, width: 30, textAlign: "center" },
     memberName: { fontSize: 16, fontWeight: "500", color: "#333" },
     scoreText: { fontSize: 16, fontWeight: "bold", color: "#2e78b7" },
-    emptyText: { textAlign: "center", color: "#999", marginTop: 20 },
+    emptyText: { textAlign: "center", color: "#999", marginTop: 5 },
 
     // Footer
-    footer: { padding: 20, alignItems: "center" },
+    footer: { padding: 20, alignItems: "center", paddingBottom: 50 },
     leaveText: { color: "red", fontSize: 16, fontWeight: "600" },
-    deleteGroupBtn: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: '#E53935',
-        paddingVertical: 10,
-        paddingHorizontal: 20,
-        borderRadius: 8
-    },
+    deleteGroupBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#E53935', paddingVertical: 10, paddingHorizontal: 20, borderRadius: 8 },
     deleteGroupText: { color: "white", fontWeight: "bold", marginLeft: 5 }
 });
