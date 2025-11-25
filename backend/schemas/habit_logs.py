@@ -22,10 +22,10 @@ class HabitLogOut(HabitLogBase):
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
-    class Config:
-        orm_mode = True
+    model_config = {
+        "from_attributes": True
+    }
 
-# Optional: schema עבור weekly summary
 class HabitLogWeeklySummary(BaseModel):
     habit_id: int
     average: float

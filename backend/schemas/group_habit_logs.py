@@ -25,5 +25,6 @@ class GroupHabitLogOut(GroupHabitLogBase):
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
-    class Config:
-        orm_mode = True
+    model_config = {
+        "from_attributes": True
+    }
