@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { View, Text, TextInput, Button, Alert, StyleSheet } from "react-native";
-import {API_URL} from "@/constants/url";
 import {Stack} from "expo-router";
+import api from "@/app/services/api";
+
 
 export default function ForgotPasswordScreen() {
     const [email, setEmail] = useState("");
@@ -15,13 +16,9 @@ export default function ForgotPasswordScreen() {
 
         setLoading(true);
         try {
-            const response = await fetch(`${API_URL}/auth/forgot-password`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ email }),
+            await api.post("/auth/forgot-password", {
+                email: email
             });
-            const data = await response.json();
-            if (!response.ok) throw new Error(data.detail || "Request failed");
 
             Alert.alert("Success", "Password-reset email sent!");
         } catch (error: any) {

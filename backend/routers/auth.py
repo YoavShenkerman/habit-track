@@ -63,23 +63,81 @@ async def register(user: schemas.UserCreate, db: Session = Depends(get_db)):
 	return new_user
 
 
-@router.get("/verify")
+@router.get("/verify", response_class=HTMLResponse)
 def verify_email(token: str, db: Session = Depends(get_db)):
+	def get_html_response(title, message, is_success):
+		color = "#4CAF50" if is_success else "#F44336"
+		icon = "✅" if is_success else "❌"
+
+		html_content = f"""
+        <!DOCTYPE html>
+        <html lang="en">
+        <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <title>{title}</title>
+            <style>
+                body {{
+                    font-family: Arial, sans-serif;
+                    display: flex;
+                    justify-content: center;
+                    align-items: center;
+                    min-height: 100vh;
+                    background: #f4f4f9;
+                    margin: 0;
+                    padding: 20px;
+                    text-align: center;
+                }}
+                .container {{
+                    background: white;
+                    padding: 40px;
+                    border-radius: 12px;
+                    box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+                    width: 100%;
+                    max-width: 400px;
+                }}
+                h1 {{ margin-bottom: 10px; color: #333; }}
+                p {{ font-size: 18px; color: #666; margin-bottom: 30px; }}
+                .icon {{ font-size: 60px; margin-bottom: 20px; display: block; }}
+                .btn {{
+                    display: inline-block;
+                    padding: 12px 24px;
+                    background-color: {color};
+                    color: white;
+                    text-decoration: none;
+                    border-radius: 8px;
+                    font-weight: bold;
+                    transition: opacity 0.3s;
+                }}
+                .btn:hover {{ opacity: 0.9; }}
+            </style>
+        </head>
+        <body>
+            <div class="container">
+                <span class="icon">{icon}</span>
+                <h1 style="color: {color}">{title}</h1>
+                <p>{message}</p>
+                </div>
+        </body>
+        </html>
+        """
+		return HTMLResponse(content=html_content)
+
 	payload = jwt_utils.decode_access_token(token)
 	if payload is None or "user_id" not in payload:
-		raise HTTPException(status_code=400, detail="Invalid or expired token")
+		return get_html_response("Verification Failed", "The link is invalid or has expired.", False)
 
 	user = db.query(User).filter(User.id == payload["user_id"]).first()
 	if not user:
-		raise HTTPException(status_code=404, detail="User not found")
+		return get_html_response("User Not Found", "We could not find a user associated with this link.", False)
 
 	if user.is_verified:
-		return {"message" : "Email already verified"}
+		return get_html_response("Already Verified", "Your email is already verified. You can log in.", True)
 
 	user.is_verified = True
 	db.commit()
 
-	return {"message" : "Email verified successfully"}
+	return get_html_response("Email Verified!", "Thank you for verifying your email. You can now log in.", True)
 
 
 @router.post("/resend-verification")
@@ -171,7 +229,7 @@ async def forgot_password(data: schemas.ForgotPasswordRequest, db: Session = Dep
 
 @router.get("/reset-password", response_class=HTMLResponse)
 def reset_password_form(token: str):
-    html_content = f"""
+	html_content = f"""
     <!DOCTYPE html>
     <html lang="en">
     <head>
@@ -215,6 +273,7 @@ def reset_password_form(token: str):
                 border-radius: 8px;
                 border: 1px solid #ccc;
                 font-size: 16px;
+                box-sizing: border-box;
             }}
             button {{
                 width: 100%;
@@ -229,6 +288,10 @@ def reset_password_form(token: str):
             }}
             button:hover {{
                 background-color: #45a049;
+            }}
+            button:disabled {{
+                background-color: #cccccc;
+                cursor: not-allowed;
             }}
             .message {{
                 text-align: center;
@@ -248,9 +311,14 @@ def reset_password_form(token: str):
             <h2>Reset Your Password</h2>
             <form id="resetForm">
                 <input type="hidden" name="token" value="{token}" />
+
                 <label for="new_password">New Password</label>
                 <input type="password" id="new_password" name="new_password" required />
-                <button type="submit">Reset Password</button>
+
+                <label for="confirm_password">Confirm Password</label>
+                <input type="password" id="confirm_password" name="confirm_password" required />
+
+                <button type="submit" id="submitBtn">Reset Password</button>
             </form>
             <div id="message" class="message"></div>
         </div>
@@ -258,11 +326,30 @@ def reset_password_form(token: str):
         <script>
             const form = document.getElementById('resetForm');
             const messageDiv = document.getElementById('message');
+            const submitBtn = document.getElementById('submitBtn');
 
             form.addEventListener('submit', async (e) => {{
                 e.preventDefault();
                 messageDiv.textContent = '';
+
+                // Get values
+                const newPassword = document.getElementById('new_password').value;
+                const confirmPassword = document.getElementById('confirm_password').value;
+
+                // Validation: Check if passwords match
+                if (newPassword !== confirmPassword) {{
+                    messageDiv.className = 'message error';
+                    messageDiv.textContent = 'Passwords do not match!';
+                    return;
+                }}
+
+                // Disable button to prevent multiple submissions
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Processing...';
+
                 const formData = new FormData(form);
+                // We don't need to send confirm_password to the server, but FormData includes all inputs.
+                // The server will just ignore the extra field if it's not looking for it.
 
                 try {{
                     const response = await fetch('/auth/reset-password', {{
@@ -274,22 +361,28 @@ def reset_password_form(token: str):
 
                     if (response.ok) {{
                         messageDiv.className = 'message success';
-                        messageDiv.innerHTML = 'Password reset successfully!';
-                        form.reset();
+                        messageDiv.innerHTML = 'Password reset successfully!<br>You can now close this window.';
+                        // Hide the form so they can't submit again
+                        form.style.display = 'none';
                     }} else {{
                         messageDiv.className = 'message error';
                         messageDiv.innerHTML = text || 'Something went wrong';
+                        // Re-enable button on error so they can try again
+                        submitBtn.disabled = false;
+                        submitBtn.textContent = 'Reset Password';
                     }}
                 }} catch (error) {{
                     messageDiv.className = 'message error';
-                    messageDiv.textContent = 'Network error';
+                    messageDiv.textContent = 'Network error. Please try again.';
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Reset Password';
                 }}
             }});
         </script>
     </body>
     </html>
     """
-    return HTMLResponse(content=html_content)
+	return HTMLResponse(content=html_content)
 
 
 @router.post("/reset-password")
