@@ -11,7 +11,7 @@ import {
     Platform
 } from "react-native";
 import { Picker } from "@react-native-picker/picker";
-import { useRouter } from "expo-router";
+import {Stack, useRouter} from "expo-router";
 import api from "@/app/services/api";
 
 export default function CreateGroup() {
@@ -80,6 +80,8 @@ export default function CreateGroup() {
             style={{ flex: 1, backgroundColor: "#fff" }}
             behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
+            <Stack.Screen options={{ title: "Create Group" }} />
+
             <ScrollView contentContainerStyle={styles.container}>
                 <Text style={styles.title}>Create New Group</Text>
                 <Text style={styles.subTitle}>Start a challenge with friends!</Text>

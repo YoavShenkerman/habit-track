@@ -10,7 +10,7 @@ import {
     RefreshControl,
     ScrollView
 } from "react-native";
-import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
+import {useLocalSearchParams, useRouter, useFocusEffect, Stack} from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from 'expo-clipboard';
 import * as SecureStore from "expo-secure-store";
@@ -47,7 +47,7 @@ export default function GroupDashboard() {
     const [allTimeLeaderboard, setAllTimeLeaderboard] = useState<LeaderboardEntry[]>([]);
 
     const [myLogs, setMyLogs] = useState<any[]>([]);
-    const [myStats, setMyStats] = useState<any>(null); // State לסטטיסטיקות אישיות
+    const [myStats, setMyStats] = useState<any>(null);
 
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
@@ -57,26 +57,25 @@ export default function GroupDashboard() {
 
     const fetchData = async () => {
         try {
-            let userId = null;
             const token = await SecureStore.getItemAsync("access_token");
-            if (token) {
-                const decoded: any = jwtDecode(token);
-                userId = decoded.user_id;
-                setCurrentUserId(userId);
+            if (!token) {
+                router.replace("/login");
+                return;
             }
 
-            // בניית מערך הבקשות
+            const decoded: any = jwtDecode(token);
+            const userId = await decoded.user_id;
+            setCurrentUserId(userId)
+
+            // Create an array of promises to fetch all data in parallel
             const promises: Promise<any>[] = [
                 api.get<GroupDetail>(`/groups/${id}`),
                 api.get<{ leaderboard: LeaderboardEntry[] }>(`/groups/${id}/leaderboard/monthly`),
                 api.get<{ leaderboard: LeaderboardEntry[] }>(`/groups/${id}/leaderboard/alltime`),
-                api.get<any[]>(`/group_habit_logs/${id}`)
+                api.get<any[]>(`/group_habit_logs/${id}`),
+                api.get(`/groups/${id}/members/${userId}/stats`)
             ];
 
-            // אם יש לנו יוזר, נביא גם את הסטטיסטיקות האישיות שלו בקבוצה
-            if (userId) {
-                promises.push(api.get(`/groups/${id}/members/${userId}/stats`));
-            }
 
             const results = await Promise.all(promises);
 
@@ -84,10 +83,8 @@ export default function GroupDashboard() {
             setMonthlyLeaderboard(results[1].data.leaderboard);
             setAllTimeLeaderboard(results[2].data.leaderboard);
             setMyLogs(results[3].data);
+            setMyStats(results[4].data);
 
-            if (userId && results[4]) {
-                setMyStats(results[4].data);
-            }
 
         } catch (error) {
             console.log("Error loading group", error);
@@ -110,7 +107,7 @@ export default function GroupDashboard() {
         fetchData();
     };
 
-    // --- חישוב סטטיסטיקה אישית (כמו ב-HabitPage) ---
+    // Calculate Personal Stats: All Time and Recent (Last 2 Weeks)
     const { allTimeStats, recentStats } = useMemo(() => {
         if (!myStats?.weekly_stats || myStats.weekly_stats.length === 0) {
             return { allTimeStats: null, recentStats: null };
@@ -119,7 +116,7 @@ export default function GroupDashboard() {
         const allWeeks = myStats.weekly_stats;
         const totalWeeks = allWeeks.length;
 
-        // 1. חישוב All Time
+        // Calculate All-Time Stats
         const sumAvgValue = allWeeks.reduce((acc: number, curr: any) => acc + (curr.avg_value || 0), 0);
         const sumSuccessRate = allWeeks.reduce((acc: number, curr: any) => acc + (curr.success_rate || 0), 0);
 
@@ -128,7 +125,8 @@ export default function GroupDashboard() {
             success_rate: totalWeeks > 0 ? sumSuccessRate / totalWeeks : 0
         };
 
-        // 2. חישוב Last 2 Weeks
+        // Calculate Recent Stats (Last 2 Weeks)
+        // Use slice to get the last two weeks
         const lastTwoWeeks = allWeeks.slice(-2);
         const countRecent = lastTwoWeeks.length;
 
@@ -145,8 +143,8 @@ export default function GroupDashboard() {
             recentStats: recent
         };
     }, [myStats]);
-    // -------------------------------------------------------
 
+    // Copy Group Code to Clipboard
     const copyCodeToClipboard = async () => {
         if (group?.code) {
             await Clipboard.setStringAsync(group.code);
@@ -154,6 +152,7 @@ export default function GroupDashboard() {
         }
     };
 
+    // Share Group Link
     const shareGroup = async () => {
         if (!group) return;
         try {
@@ -223,17 +222,22 @@ export default function GroupDashboard() {
         );
     };
 
+    // Loading State
     if (loading && !refreshing) return <ActivityIndicator size="large" color="#2e78b7" style={{ marginTop: 40 }} />;
+
+    // No Group Found
     if (!group) return null;
 
     const isAdmin = currentUserId === group.admin_id;
 
+    // Main Render
     return (
         <ScrollView
             style={styles.container}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         >
-            {/* Header */}
+            <Stack.Screen options={{ title: "Group Page" }} />
+
             <View style={styles.header}>
                 <View style={styles.headerTopRow}>
                     <Text style={styles.groupName}>{group.name}</Text>
@@ -266,6 +270,7 @@ export default function GroupDashboard() {
                         <Text style={styles.headerActionText}>Members</Text>
                     </TouchableOpacity>
 
+                    {/* Only Admin can view join requests */}
                     {isAdmin && (
                         <>
                             <View style={styles.separator} />
@@ -281,7 +286,6 @@ export default function GroupDashboard() {
                 </View>
             </View>
 
-            {/* Challenge Card */}
             <View style={styles.habitCard}>
                 <Text style={styles.cardTitle}>The Challenge</Text>
                 <Text style={styles.habitName}>{group.habit.name}</Text>
@@ -297,19 +301,19 @@ export default function GroupDashboard() {
                 </TouchableOpacity>
             </View>
 
-            {/* --- AI Weekly Summary --- */}
+            {/* AI Weekly Summary only on Sunday */}
             {isSunday && (
                 <View style={{ marginHorizontal: 16, marginBottom: 15 }}>
                     <TouchableOpacity
                         style={styles.summaryBtn}
                         onPress={() => router.push(`/groups/${id}/weekly_summary`)}
                     >
-                        <Text style={styles.summaryBtnText}>✨ View My Weekly AI Summary!</Text>
+                        <Text style={styles.summaryBtnText}>View My Weekly AI Summary!</Text>
                     </TouchableOpacity>
                 </View>
             )}
 
-            {/* --- My Progress (Dots) --- */}
+            {/*  My Progress (Dots)  */}
             <View style={styles.sectionContainer}>
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
                     <Text style={styles.sectionTitle}>My Progress (Last 14 Days)</Text>
@@ -362,7 +366,7 @@ export default function GroupDashboard() {
                 </View>
             </View>
 
-            {/* --- Last 2 Weeks Stats (Personal) --- */}
+            {/* Last 2 Weeks Stats (Personal) */}
             {recentStats && (
                 <View style={styles.statsContainer}>
                     <Text style={styles.statsHeader}>My Last 2 Weeks Performance</Text>
@@ -383,7 +387,7 @@ export default function GroupDashboard() {
                 </View>
             )}
 
-            {/* --- All-Time Stats (Personal) --- */}
+            {/* All-Time Stats (Personal) */}
             {allTimeStats && (
                 <View style={styles.statsContainer}>
                     <Text style={styles.statsHeader}>My All-Time Performance</Text>
@@ -404,7 +408,7 @@ export default function GroupDashboard() {
                 </View>
             )}
 
-            {/* --- Monthly Leaderboard --- */}
+            {/* Monthly Leaderboard */}
             <View style={styles.leaderboardContainer}>
                 <Text style={styles.sectionTitle}>🏆 Monthly Leaderboard</Text>
                 {monthlyLeaderboard.length > 0 ? (
@@ -414,7 +418,7 @@ export default function GroupDashboard() {
                 )}
             </View>
 
-            {/* --- All-Time Leaderboard --- */}
+            {/* All-Time Leaderboard */}
             <View style={styles.leaderboardContainer}>
                 <Text style={styles.sectionTitle}>🔥 All-Time Leaderboard</Text>
                 {allTimeLeaderboard.length > 0 ? (
@@ -424,7 +428,6 @@ export default function GroupDashboard() {
                 )}
             </View>
 
-            {/* Footer */}
             <View style={styles.footer}>
                 {isAdmin ? (
                     <TouchableOpacity onPress={handleDeleteGroup} style={styles.deleteGroupBtn}>

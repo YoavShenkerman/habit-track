@@ -11,6 +11,7 @@ export default function Index() {
         checkLoginStatus();
     }, []);
 
+    // Check if the user is logged in by looking for a stored token
     const checkLoginStatus = async () => {
         try {
             const token = await SecureStore.getItemAsync("access_token");
@@ -25,6 +26,7 @@ export default function Index() {
         }
     };
 
+    // Show loading indicator while checking login status
     if (isLoading) {
         return (
             <View style={styles.container}>
@@ -49,5 +51,5 @@ export default function Index() {
 const styles = StyleSheet.create({
     container: { flex: 1, justifyContent: "center", alignItems: "center", padding: 20 },
     title: { fontSize: 24, fontWeight: "bold", marginBottom: 40 },
-    buttonContainer: { marginVertical: 10, width: '80%' } // קצת עיצוב לרווחים
+    buttonContainer: { marginVertical: 10, width: '80%' }
 });

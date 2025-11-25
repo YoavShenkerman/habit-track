@@ -9,7 +9,7 @@ import {
     RefreshControl,
     Button
 } from "react-native";
-import { useRouter, useFocusEffect } from "expo-router";
+import {useRouter, useFocusEffect, Stack} from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import api from "@/app/services/api";
 
@@ -42,6 +42,7 @@ export default function GroupsScreen() {
 
     const fetchData = async () => {
         try {
+            // Fetch groups and pending join requests concurrently
             const [groupsRes, requestsRes] = await Promise.all([
                 api.get<Group[]>("/groups/"),
                 api.get<JoinRequest[]>("/groups/my_join_requests")
@@ -58,6 +59,7 @@ export default function GroupsScreen() {
         }
     };
 
+    // Fetch data when screen is focused
     useFocusEffect(
         useCallback(() => {
             fetchData();
@@ -112,6 +114,8 @@ export default function GroupsScreen() {
 
     return (
         <View style={styles.container}>
+            <Stack.Screen options={{ title: "My Groups" }} />
+
             <View style={styles.actionsRow}>
                 <TouchableOpacity
                     style={[styles.actionBtn, { backgroundColor: '#2e78b7' }]}

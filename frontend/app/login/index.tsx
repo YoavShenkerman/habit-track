@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { View, Text, TextInput, Button, Alert, StyleSheet, TouchableOpacity, KeyboardAvoidingView, ScrollView, Platform } from "react-native";
-import { useRouter } from "expo-router";
+import {Stack, useRouter} from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import api from "@/app/services/api";
 
@@ -12,6 +12,7 @@ export default function LoginScreen() {
     const [showPassword, setShowPassword] = useState(false);
 
     const handleLogin = async () => {
+        // Basic validation
         if (!email || !password) {
             Alert.alert("Error", "Please enter email and password");
             return;
@@ -24,8 +25,8 @@ export default function LoginScreen() {
                 password
             });
 
+            // Save the access token securely
             const { access_token } = response.data;
-
             await SecureStore.setItemAsync("access_token", access_token);
 
             if (router.canGoBack()) {
@@ -53,6 +54,7 @@ export default function LoginScreen() {
             style={{ flex: 1 }}
             behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
+            <Stack.Screen options={{ title: "Login" }} />
             <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
                 <Text style={styles.title}>Login</Text>
 

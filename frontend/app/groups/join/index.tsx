@@ -10,7 +10,7 @@ import {
     Platform,
     ScrollView
 } from "react-native";
-import { useRouter } from "expo-router";
+import {Stack, useRouter} from "expo-router";
 import api from "@/app/services/api";
 
 export default function JoinGroup() {
@@ -51,6 +51,8 @@ export default function JoinGroup() {
             style={{ flex: 1, backgroundColor: "#fff" }}
             behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
+            <Stack.Screen options={{ title: "Join Groups" }} />
+
             <ScrollView contentContainerStyle={styles.container}>
                 <Text style={styles.title}>Join a Group</Text>
                 <Text style={styles.subTitle}>Enter the unique code shared by your friend.</Text>

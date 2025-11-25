@@ -11,7 +11,7 @@ import {
     Platform
 } from "react-native";
 import { Picker } from "@react-native-picker/picker";
-import { useRouter } from "expo-router";
+import {Stack, useRouter} from "expo-router";
 import api from "@/app/services/api";
 
 export default function CreateHabit() {
@@ -29,6 +29,7 @@ export default function CreateHabit() {
             return;
         }
 
+        // Validate numeric inputs
         const numericTarget = parseInt(target);
         const numericFrequency = parseInt(frequency);
 
@@ -76,6 +77,8 @@ export default function CreateHabit() {
             style={{ flex: 1, backgroundColor: "#fff" }}
             behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
+            <Stack.Screen options={{ title: "Create Habit" }} />
+
             <ScrollView contentContainerStyle={styles.container}>
                 <Text style={styles.title}>Create New Habit</Text>
 

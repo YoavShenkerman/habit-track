@@ -1,6 +1,6 @@
 import { View, Text, ActivityIndicator, StyleSheet, ScrollView } from "react-native";
-import { useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import {Stack, useLocalSearchParams} from "expo-router";
+import React, { useEffect, useState } from "react";
 import * as SecureStore from "expo-secure-store";
 import { jwtDecode } from "jwt-decode";
 import api from "@/app/services/api";
@@ -56,6 +56,8 @@ export default function GroupWeeklySummaryPage() {
 
     return (
         <ScrollView contentContainerStyle={styles.container}>
+            <Stack.Screen options={{ title: "Weekly AI Summary" }} />
+
             <Text style={styles.headerTitle}>Group Weekly Report</Text>
             <Text style={styles.subHeader}>{summary.habit_name}</Text>
 

@@ -11,8 +11,7 @@ import {
     Platform,
     ActivityIndicator
 } from "react-native";
-import { Picker } from "@react-native-picker/picker";
-import { useRouter, useLocalSearchParams } from "expo-router";
+import {useRouter, useLocalSearchParams, Stack} from "expo-router";
 import api from "@/app/services/api";
 
 export default function EditHabit() {
@@ -29,6 +28,7 @@ export default function EditHabit() {
     const [updating, setUpdating] = useState(false);
     const [error, setError] = useState("");
 
+    // Fetch habit details on mount to pre-fill the form
     useEffect(() => {
         const fetchHabit = async () => {
             setLoading(true);
@@ -118,6 +118,8 @@ export default function EditHabit() {
             style={{ flex: 1, backgroundColor: "#fff" }}
             behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
+            <Stack.Screen options={{ title: "Edit Habit" }} />
+
             <ScrollView contentContainerStyle={styles.container}>
                 <Text style={styles.title}>Edit Habit</Text>
 

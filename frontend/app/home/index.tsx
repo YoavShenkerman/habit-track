@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import * as SecureStore from "expo-secure-store";
 import { View, Text, StyleSheet, Alert, TouchableOpacity, ActivityIndicator } from "react-native";
-import { useRouter } from "expo-router";
+import {Stack, useRouter} from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import api from "@/app/services/api";
 
@@ -10,7 +10,7 @@ export default function HomeScreen() {
     const [userName, setUserName] = useState<string>("");
     const [loading, setLoading] = useState(true);
 
-    // פונקציה למשיכת שם המשתמש
+    // Get user's name to display
     useEffect(() => {
         const getUserName = async () => {
             try {
@@ -37,6 +37,7 @@ export default function HomeScreen() {
                 text: "Logout",
                 style: "destructive",
                 onPress: async () => {
+                    // Attempt to logout from server, but proceed with local logout regardless of outcome
                     try {
                         await api.post("/auth/logout");
                     } catch (error) {
@@ -55,7 +56,8 @@ export default function HomeScreen() {
 
     return (
         <View style={styles.container}>
-            {/* Header Section */}
+            <Stack.Screen options={{ title: "Home Page" }} />
+
             <View style={styles.header}>
                 <View>
                     <Text style={styles.welcomeText}>Welcome back,</Text>
@@ -70,7 +72,6 @@ export default function HomeScreen() {
                 </TouchableOpacity>
             </View>
 
-            {/* Main Menu Cards */}
             <View style={styles.menuContainer}>
 
                 <TouchableOpacity
@@ -105,7 +106,6 @@ export default function HomeScreen() {
 
             </View>
 
-            {/* Footer / Quote (Optional) */}
             <View style={styles.footer}>
                 <Text style={styles.footerText}>"Consistency is key."</Text>
             </View>

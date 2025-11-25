@@ -8,7 +8,7 @@ import {
     TouchableOpacity,
     Alert
 } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import {Stack, useLocalSearchParams, useRouter} from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import * as SecureStore from "expo-secure-store";
 import { jwtDecode } from "jwt-decode";
@@ -66,6 +66,7 @@ export default function GroupMembersPage() {
         const isMeAdmin = group.admin_id === currentUserId;
         const isTargetMe = member.id === currentUserId;
 
+        // Only allow actions if current user is admin and target is not self
         if (!isMeAdmin || isTargetMe) return;
 
         Alert.alert(
@@ -154,6 +155,7 @@ export default function GroupMembersPage() {
                     </Text>
                 </View>
 
+                {/* Show admin badge if user is admin */}
                 {isAdmin && (
                     <View style={styles.adminBadge}>
                         <Text style={styles.adminText}>Admin</Text>
@@ -171,6 +173,8 @@ export default function GroupMembersPage() {
 
     return (
         <View style={styles.container}>
+            <Stack.Screen options={{ title: "Group Members" }} />
+
             <Text style={styles.title}>Group Members ({members.length})</Text>
             {group?.admin_id === currentUserId && (
                 <Text style={styles.subtitle}>Tap on a member to manage permissions</Text>

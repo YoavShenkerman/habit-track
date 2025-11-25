@@ -1,6 +1,6 @@
 import { View, Text, ActivityIndicator, StyleSheet, ScrollView } from "react-native";
-import { useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import {Stack, useLocalSearchParams} from "expo-router";
+import React, { useEffect, useState } from "react";
 import api from "@/app/services/api";
 
 type WeeklySummary = {
@@ -41,10 +41,14 @@ export default function WeeklySummaryPage() {
         </View>
     );
 
+    // No summary case
     if (!summary) return <Text style={styles.centerText}>No summary available.</Text>;
 
+    // Main content
     return (
         <ScrollView contentContainerStyle={styles.container}>
+            <Stack.Screen options={{ title: "Weekly AI Summary" }} />
+
             <Text style={styles.headerTitle}>Weekly Report</Text>
             <Text style={styles.subHeader}>{summary.habit_name}</Text>
 

@@ -12,7 +12,7 @@ import {
     ActivityIndicator
 } from "react-native";
 import { Picker } from "@react-native-picker/picker";
-import { useRouter, useLocalSearchParams } from "expo-router";
+import {useRouter, useLocalSearchParams, Stack} from "expo-router";
 import api from "@/app/services/api";
 
 export default function EditGroup() {
@@ -100,6 +100,8 @@ export default function EditGroup() {
             style={{ flex: 1, backgroundColor: "#fff" }}
             behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
+            <Stack.Screen options={{ title: "Edit Group" }} />
+
             <ScrollView contentContainerStyle={styles.container}>
                 <Text style={styles.title}>Edit Group</Text>
 

@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { View, Text, TextInput, Button, Alert, StyleSheet, KeyboardAvoidingView, ScrollView, Platform } from "react-native";
-import { useRouter, useLocalSearchParams } from "expo-router";
+import {useRouter, useLocalSearchParams, Stack} from "expo-router";
 import api from "@/app/services/api";
 
 export default function ResetPasswordScreen() {
@@ -9,16 +9,27 @@ export default function ResetPasswordScreen() {
     const router = useRouter();
 
     const [newPassword, setNewPassword] = useState("");
+    const [confirmPassword, setConfirmPassword] = useState("");
     const [loading, setLoading] = useState(false);
+    const [finished, setFinished] = useState(false);
+
+    // Validate token on mount
+    React.useEffect(() => {
+        if (!token) {
+            Alert.alert("Error", "Invalid or missing reset link.", [
+                { text: "Go to Login", onPress: () => router.replace("/login") }
+            ]);
+        }
+    }, [token])
 
     const handleResetPassword = async () => {
-        if (!newPassword) {
-            Alert.alert("Error", "Please enter a new password");
+        if (!newPassword || !confirmPassword) {
+            Alert.alert("Error", "Please fill in all fields");
             return;
         }
 
-        if (!token) {
-            Alert.alert("Error", "Missing reset token");
+        if (newPassword !== confirmPassword) {
+            Alert.alert("Error", "Passwords do not match");
             return;
         }
 
@@ -53,6 +64,8 @@ export default function ResetPasswordScreen() {
             style={{ flex: 1}}
             behavior={Platform.OS === "ios" ? "padding": "height"}
         >
+            <Stack.Screen options={{ title: "Reset Password" }} />
+
             <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
                 <Text style={styles.title}>Reset Password</Text>
                 <TextInput
@@ -61,6 +74,13 @@ export default function ResetPasswordScreen() {
                     secureTextEntry
                     value={newPassword}
                     onChangeText={setNewPassword}
+                />
+                <TextInput
+                    style={styles.input}
+                    placeholder="Confirm Password"
+                    secureTextEntry
+                    value={confirmPassword}
+                    onChangeText={setConfirmPassword}
                 />
                 <Button
                     title={loading ? "Resetting..." : "Reset Password"}

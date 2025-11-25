@@ -9,7 +9,7 @@ import {
     RefreshControl,
     TouchableOpacity
 } from "react-native";
-import { useRouter } from "expo-router";
+import {Stack, useFocusEffect, useRouter} from "expo-router";
 import api from "@/app/services/api";
 
 interface Habit {
@@ -27,6 +27,8 @@ export default function HabitsScreen() {
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
 
+
+    // Fetch habits from the API
     const fetchHabits = async () => {
         try {
             const response = await api.get<Habit[]>("/habits/");
@@ -39,15 +41,23 @@ export default function HabitsScreen() {
         }
     };
 
-    useEffect(() => {
-        fetchHabits();
-    }, []);
+    // Fetch habits when the screen is focused
+    useFocusEffect(
+        useCallback(() => {
+            fetchHabits();
+        }, [])
+    );
 
+
+    // Handle pull-to-refresh
+    // useCallback to avoid unnecessary re-renders at FlatList
     const onRefresh = useCallback(() => {
         setRefreshing(true);
         fetchHabits();
     }, []);
 
+
+    // Render each habit item
     const renderItem = ({ item }: { item: Habit }) => (
         <TouchableOpacity
             style={styles.habitItem}
@@ -65,6 +75,8 @@ export default function HabitsScreen() {
 
     return (
         <View style={styles.container}>
+            <Stack.Screen options={{ title: "My Habits" }} />
+
             <View style={styles.createButtonContainer}>
                 <Button
                     title="+ Create New Habit"

@@ -1,9 +1,9 @@
-import { useEffect, useState, useCallback, useMemo } from "react";
+import React, { useEffect, useState, useCallback, useMemo } from "react";
 import {
     View, Text, ActivityIndicator, ScrollView,
     StyleSheet, Alert, TouchableOpacity, RefreshControl
 } from "react-native";
-import { useRouter, useLocalSearchParams } from "expo-router";
+import {useRouter, useLocalSearchParams, useFocusEffect, Stack} from "expo-router";
 import api from "@/app/services/api";
 
 export default function HabitPage() {
@@ -22,6 +22,7 @@ export default function HabitPage() {
 
     const loadHabit = async () => {
         try {
+            // Get habit, stats, and logs in parallel
             const [hRes, stRes, logsRes] = await Promise.all([
                 api.get(`/habits/${id}`),
                 api.get(`/habits/${id}/stats`),
@@ -41,16 +42,22 @@ export default function HabitPage() {
         }
     };
 
-    useEffect(() => {
-        if (id) loadHabit();
-    }, [id]);
+    // Load/Refresh habit data when screen is focused
+    useFocusEffect(
+        useCallback(() => {
+            if (id) {
+                loadHabit();
+            }
+        }, [id])
+    );
 
     const onRefresh = useCallback(() => {
         setRefreshing(true);
         loadHabit();
     }, [id]);
 
-    // --- חישוב סטטיסטיקה (גם כללית וגם שבועיים אחרונים) ---
+    // Calculate All Time and Recent (Last 2 Weeks) Stats
+    // useMemo to avoid unnecessary recalculations on every render
     const { allTimeStats, recentStats } = useMemo(() => {
         if (!stats?.weekly_stats || stats.weekly_stats.length === 0) {
             return { allTimeStats: null, recentStats: null };
@@ -59,7 +66,7 @@ export default function HabitPage() {
         const allWeeks = stats.weekly_stats;
         const totalWeeks = allWeeks.length;
 
-        // 1. חישוב All Time
+        // Calculate All-Time Stats
         const sumAvgValue = allWeeks.reduce((acc: number, curr: any) => acc + (curr.avg_value || 0), 0);
         const sumSuccessRate = allWeeks.reduce((acc: number, curr: any) => acc + (curr.success_rate || 0), 0);
 
@@ -68,8 +75,8 @@ export default function HabitPage() {
             success_rate: totalWeeks > 0 ? sumSuccessRate / totalWeeks : 0
         };
 
-        // 2. חישוב Last 2 Weeks
-        // לוקחים את 2 האיברים האחרונים במערך
+        // Calculate Recent Stats (Last 2 Weeks)
+        // Take the last two weeks from the array
         const lastTwoWeeks = allWeeks.slice(-2);
         const countRecent = lastTwoWeeks.length;
 
@@ -117,9 +124,14 @@ export default function HabitPage() {
         );
     };
 
+    // Loading state
     if (loading && !refreshing) return <ActivityIndicator size="large" color="#2e78b7" style={{ marginTop: 40 }} />;
+
+    // Habit not found
     if (!habit) return <Text style={{ marginTop: 40, textAlign: 'center' }}>Habit not found.</Text>;
 
+
+    // Display Habit Details
     return (
         <ScrollView
             contentContainerStyle={styles.container}
@@ -127,6 +139,8 @@ export default function HabitPage() {
                 <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
             }
         >
+            <Stack.Screen options={{ title: "Habit Page" }} />
+
             <Text style={styles.title}>{habit.name}</Text>
 
             <View style={styles.row}>
@@ -161,7 +175,7 @@ export default function HabitPage() {
                 <Text style={styles.infoText}>• Frequency: {habit.frequency_per_week} days / week</Text>
             </View>
 
-            {/* --- Progress Section (Last 14 Days Dots) --- */}
+            {/* Progress Section (Last 14 Days Dots) */}
             <View style={styles.progressSection}>
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
                     <Text style={styles.subSectionTitle}>Recent Activity (14 Days)</Text>
@@ -176,7 +190,8 @@ export default function HabitPage() {
                         date.setDate(date.getDate() - (13 - i));
 
                         const year = date.getFullYear();
-                        const month = String(date.getMonth() + 1).padStart(2, '0');
+                        // Pad month and day with leading zeros if needed
+                        const month = String(date.getMonth() + 1).padStart(2, '0'); // Months are 0-indexed
                         const day = String(date.getDate()).padStart(2, '0');
                         const dateStr = `${year}-${month}-${day}`;
 
@@ -213,6 +228,8 @@ export default function HabitPage() {
                 </View>
             </View>
 
+
+            {/* Weekly Summary Button (Sundays Only */}
             {isSunday && (
                 <TouchableOpacity
                     style={styles.summaryBtn}
@@ -222,12 +239,11 @@ export default function HabitPage() {
                 </TouchableOpacity>
             )}
 
-            {/* --- Last 2 Weeks Stats (NEW) --- */}
+            {/* Last 2 Weeks Stats */}
             {recentStats && (
                 <View style={styles.statsContainer}>
                     <Text style={styles.sectionHeader}>Last 2 Weeks Performance</Text>
                     <View style={styles.statsRow}>
-                        {/* שינוי צבע רקע קל כדי להבדיל מה-All Time */}
                         <View style={[styles.statsBox, { backgroundColor: '#e8f5e9', borderColor: '#c8e6c9' }]}>
                             <Text style={styles.statsLabel}>Avg Value</Text>
                             <Text style={[styles.statsValue, { color: '#2e7d32' }]}>
@@ -244,7 +260,7 @@ export default function HabitPage() {
                 </View>
             )}
 
-            {/* --- All-Time Stats --- */}
+            {/* All-Time Stats */}
             {allTimeStats && (
                 <View style={styles.statsContainer}>
                     <Text style={styles.sectionHeader}>All-Time Performance</Text>
@@ -305,7 +321,7 @@ const styles = StyleSheet.create({
     statsRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
     statsBox: {
         flex: 1,
-        backgroundColor: '#e3f2fd', // ברירת מחדל כחול
+        backgroundColor: '#e3f2fd',
         padding: 15,
         borderRadius: 10,
         alignItems: 'center',

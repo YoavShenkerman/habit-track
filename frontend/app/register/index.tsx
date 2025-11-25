@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { View, Text, TextInput, Button, Alert, StyleSheet, TouchableOpacity, KeyboardAvoidingView, ScrollView, Platform } from "react-native";
-import { useRouter } from "expo-router";
+import {Stack, useRouter} from "expo-router";
 import api from "@/app/services/api";
 
 export default function RegisterScreen() {
@@ -49,6 +49,8 @@ export default function RegisterScreen() {
             style={{ flex: 1}}
             behavior={Platform.OS === "ios" ? "padding": "height"}
         >
+            <Stack.Screen options={{ title: "Register" }} />
+
             <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
                 <Text style={styles.title}>Register</Text>
 

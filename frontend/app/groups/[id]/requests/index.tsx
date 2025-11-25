@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { View, Text, FlatList, StyleSheet, ActivityIndicator, TouchableOpacity, Alert } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import {Stack, useLocalSearchParams, useRouter} from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import api from "@/app/services/api";
 
@@ -25,7 +25,7 @@ export default function GroupRequestsPage() {
             const res = await api.get<JoinRequest[]>(`/groups/${id}/join_requests`);
             setRequests(res.data);
         } catch (error) {
-            Alert.alert("Error", "Failed to load join requests. Are you sure you are the admin?");
+            Alert.alert("Error", "Failed to load join requests");
             router.back();
         } finally {
             setLoading(false);
@@ -77,6 +77,8 @@ export default function GroupRequestsPage() {
 
     return (
         <View style={styles.container}>
+            <Stack.Screen options={{ title: "Group Join Requests" }} />
+
             <Text style={styles.title}>Pending Requests ({requests.length})</Text>
             <FlatList
                 data={requests}

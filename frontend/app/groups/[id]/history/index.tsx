@@ -13,14 +13,14 @@ import {
     Platform,
     RefreshControl
 } from "react-native";
-import { useLocalSearchParams, useRouter, Stack } from "expo-router"; // <-- הוספנו את Stack
+import { useLocalSearchParams, useRouter, Stack } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import api from "@/app/services/api";
 
 interface LogItem {
     id: number;
     value: number;
-    date: string; // ISO string from backend
+    date: string;
     created_at?: string;
 }
 
@@ -42,10 +42,10 @@ export default function GroupHistory() {
             const res = await api.get<LogItem[]>(`/group_habit_logs/${id}`);
             let allLogs = res.data;
 
-            // 1. מיון לפי תאריך יורד (החדש ביותר למעלה)
+            // Sort by date descending
             allLogs.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
-            // 2. פילטור ל-14 הימים האחרונים בלבד
+            // Filter logs from the last 14 days
             const twoWeeksAgo = new Date();
             twoWeeksAgo.setDate(twoWeeksAgo.getDate() - 14);
             twoWeeksAgo.setHours(0, 0, 0, 0);
@@ -73,7 +73,6 @@ export default function GroupHistory() {
         fetchLogs();
     };
 
-    // --- Delete Logic ---
     const handleDelete = (logId: number) => {
         Alert.alert("Delete Log", "Are you sure you want to delete this log?", [
             { text: "Cancel", style: "cancel" },
@@ -92,7 +91,6 @@ export default function GroupHistory() {
         ]);
     };
 
-    // --- Edit Logic ---
     const openEditModal = (item: LogItem) => {
         setSelectedLog(item);
         setEditValue(item.value.toString());
@@ -125,11 +123,9 @@ export default function GroupHistory() {
         }
     };
 
-    // --- Render Item ---
     const renderItem = ({ item }: { item: LogItem }) => {
         const dateObj = new Date(item.date);
         const dateStr = dateObj.toLocaleDateString('en-GB');
-        const timeStr = dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
         return (
             <View style={styles.logItem}>
@@ -155,7 +151,6 @@ export default function GroupHistory() {
 
     return (
         <View style={styles.container}>
-            {/* הגדרת כותרת לדף באמצעות Stack.Screen (ללא Header ידני) */}
             <Stack.Screen options={{ title: "Last 14 Days Activity" }} />
 
             {loading && !refreshing ? (
@@ -176,7 +171,6 @@ export default function GroupHistory() {
                 />
             )}
 
-            {/* --- Edit Modal --- */}
             <Modal
                 visible={editModalVisible}
                 transparent={true}

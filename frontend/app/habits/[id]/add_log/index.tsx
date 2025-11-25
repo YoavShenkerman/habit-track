@@ -14,7 +14,7 @@ import {
     Modal // הוספנו את זה
 } from "react-native";
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { useRouter, useLocalSearchParams } from "expo-router";
+import {useRouter, useLocalSearchParams, Stack} from "expo-router";
 import api from "@/app/services/api";
 
 export default function AddLog() {
@@ -31,9 +31,11 @@ export default function AddLog() {
 
     const [submitting, setSubmitting] = useState(false);
 
+    // Set minimum date to 13 days ago
     const minDate = new Date()
     minDate.setDate(minDate.getDate() - 13);
 
+    // Fetch habit details to display habit name and unit
     useEffect(() => {
         const fetchHabitDetails = async () => {
             try {
@@ -111,6 +113,8 @@ export default function AddLog() {
             style={{ flex: 1, backgroundColor: "#fff" }}
             behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
+            <Stack.Screen options={{ title: "Add Log" }} />
+
             <ScrollView contentContainerStyle={styles.container}>
                 <Text style={styles.title}>Add Log</Text>
 

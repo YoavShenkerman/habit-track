@@ -155,13 +155,8 @@ export default function HistoryPage() {
 
     return (
         <View style={styles.container}>
-            {/* --- הגדרת הכותרת של ה-Header המובנה --- */}
-            <Stack.Screen
-                options={{
-                    title: weekStart ? `Week of ${weekStart}` : "Last 14 Days Activity",
-                    headerBackTitle: "Back"
-                }}
-            />
+            <Stack.Screen options={{ title: "Last 14 Days Activity" }} />
+
 
             {loading && !refreshing ? (
                 <ActivityIndicator size="large" color="#2e78b7" style={{ marginTop: 20 }} />
@@ -183,7 +178,6 @@ export default function HistoryPage() {
                 />
             )}
 
-            {/* Modal */}
             <Modal
                 visible={editModalVisible}
                 transparent={true}

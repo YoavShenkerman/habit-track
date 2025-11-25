@@ -14,7 +14,7 @@ import {
     Modal
 } from "react-native";
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { useRouter, useLocalSearchParams } from "expo-router";
+import {useRouter, useLocalSearchParams, Stack} from "expo-router";
 import api from "@/app/services/api";
 
 export default function GroupAddLog() {
@@ -105,6 +105,8 @@ export default function GroupAddLog() {
             style={{ flex: 1, backgroundColor: "#fff" }}
             behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
+            <Stack.Screen options={{ title: "Add Log" }} />
+
             <ScrollView contentContainerStyle={styles.container}>
                 <Text style={styles.title}>Add Progress Log</Text>
 
