@@ -101,7 +101,7 @@ class GroupMember(Base):
     group = relationship("Group", back_populates="members")
 
 # -------------------------
-# GroupHabit – הרגל קבוצתי
+# GroupHabit
 # -------------------------
 class GroupHabit(Base):
     __tablename__ = "group_habits"

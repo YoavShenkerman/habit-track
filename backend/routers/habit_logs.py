@@ -6,6 +6,7 @@ from ..schemas import habit_logs as schemas
 from ..database.database import get_db
 from ..database.models import Habit, User, HabitLog
 from ..routers.auth import get_current_user
+from zoneinfo import ZoneInfo
 
 router = APIRouter(
     prefix="/habit_logs",
@@ -33,15 +34,22 @@ def create_log(habit_log: schemas.HabitLogCreate, db: Session = Depends(get_db),
 	if log_datetime > datetime.now(timezone.utc):
 		raise HTTPException(status_code=400, detail="Cannot create log in the future")
 
-	target_date = log_datetime.date()
+	israel_tz = ZoneInfo("Asia/Jerusalem")
+	log_datetime_israel = log_datetime.astimezone(israel_tz)
 
-	start_of_day = datetime.combine(target_date, datetime.min.time()).replace(tzinfo=timezone.utc)
-	end_of_day = datetime.combine(target_date, datetime.max.time()).replace(tzinfo=timezone.utc)
+
+	target_date = log_datetime_israel.date()
+
+	start_of_day_il = datetime.combine(target_date, datetime.min.time()).replace(tzinfo=israel_tz)
+	end_of_day_il = datetime.combine(target_date, datetime.max.time()).replace(tzinfo=israel_tz)
+
+	search_start_utc = start_of_day_il.astimezone(timezone.utc)
+	search_end_utc = end_of_day_il.astimezone(timezone.utc)
 
 	existing_log = db.query(HabitLog).filter(
 		HabitLog.habit_id == habit.id,
-		HabitLog.date >= start_of_day,
-		HabitLog.date <= end_of_day
+		HabitLog.date >= search_start_utc,
+		HabitLog.date <= search_end_utc
 	).first()
 
 	if existing_log:
