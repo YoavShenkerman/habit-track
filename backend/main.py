@@ -1,5 +1,9 @@
 from fastapi import FastAPI
 from backend.routers import auth, habits, groups, habit_logs, group_habit_logs
+from backend.database.database import engine, Base
+from backend.database.models import User, Habit, HabitLog, Group, GroupMember, GroupHabitLog
+
+Base.metadata.create_all(bind=engine)
 
 app = FastAPI()
 

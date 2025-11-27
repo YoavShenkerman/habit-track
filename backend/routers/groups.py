@@ -22,8 +22,8 @@ dotenv_path = os.path.join(os.path.dirname(__file__), ".env")
 load_dotenv(dotenv_path)
 client = genai.Client()
 
-r = redis.Redis(host="localhost", port=6379, db=0, decode_responses=True)
-
+REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+r = redis.from_url(REDIS_URL, decode_responses=True)
 
 def get_membership(group_id: int, db: Session, current_user: User):
     membership = db.query(GroupMember).filter(

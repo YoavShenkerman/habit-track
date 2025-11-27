@@ -1,0 +1,45 @@
+services:
+  # Backend service for the Habit Tracker application
+  backend:
+    build: .  # Builds the Docker image using the Dockerfile in the current directory
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app/backend  # Mounts the backend source code for live updates
+    environment:
+      - DATABASE_URL=${DATABASE_URL}
+      - SECRET_KEY=${SECRET_KEY}
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - API_URL=${API_URL}
+      - MAIL_USERNAME=${MAIL_USERNAME}
+      - MAIL_PASSWORD=${MAIL_PASSWORD}
+      - MAIL_FROM=${MAIL_FROM}
+      - MAIL_PORT=${MAIL_PORT}
+      - MAIL_SERVER=${MAIL_SERVER}
+    depends_on:
+      - db
+      - redis
+
+  # PostgreSQL database service for storing habit tracker data
+  db:
+    image: postgres:15
+    volumes:
+      - postgres_data:/var/lib/postgresql/data # Persists database data
+    environment:
+      - POSTGRES_USER=${DB_USER}
+      - POSTGRES_PASSWORD=${DB_PASSWORD}
+      - POSTGRES_DB=${DB_NAME}
+    ports:
+      - "5432:5432" # Exposes the database port for external access
+
+  # Redis service for caching
+  redis:
+    image: redis/redis-stack-server:latest
+    ports:
+      - "6379:6379"      # Exposes the Redis port for external access
+    volumes:
+      - redis_data:/data # Persists Redis data
+
+volumes:
+  postgres_data:
+  redis_data:
