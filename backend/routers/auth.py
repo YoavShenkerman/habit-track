@@ -142,7 +142,8 @@ def verify_email(token: str, db: Session = Depends(get_db)):
 
 
 @router.post("/resend-verification")
-async def resend_verification(email: str, db: Session = Depends(get_db)):
+async def resend_verification(data: schemas.ForgotPasswordRequest, db: Session = Depends(get_db)):
+	email = data.email
 	user = db.query(User).filter(User.email == email).first()
 	if not user:
 		raise HTTPException(status_code=404, detail="User not found")

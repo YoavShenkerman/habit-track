@@ -28,3 +28,6 @@ class ForgotPasswordRequest(BaseModel):
 class ResetPasswordRequest(BaseModel):
     token: str
     new_password: str
+
+class ResendVerification(BaseModel):
+    email: EmailStr

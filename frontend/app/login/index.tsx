@@ -91,6 +91,10 @@ export default function LoginScreen() {
                 <TouchableOpacity onPress={() => router.push("/register")}>
                     <Text style={styles.link}>Don't have an account? Register</Text>
                 </TouchableOpacity>
+
+                <TouchableOpacity onPress={() => router.push("/verify")}>
+                    <Text style={styles.link}>Need to verify account? Press here</Text>
+                </TouchableOpacity>
             </ScrollView>
         </KeyboardAvoidingView>
     );
