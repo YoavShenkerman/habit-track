@@ -81,7 +81,7 @@ API_URL=http://localhost:8000
 ### Step 3: Email Configuration (Choose Option A or B) 📧
 
 #### (Option A): Disable Verification Emails & Login Block
-Go to habit-tracker/backend/routes/auth.py.
+Go to habit-track/backend/routes/auth.py.
 Locate the login endpoint.
 Comment out or remove these lines:
 ```bash
