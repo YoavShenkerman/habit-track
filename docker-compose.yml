@@ -16,6 +16,7 @@ services:
       - MAIL_FROM=${MAIL_FROM}
       - MAIL_PORT=${MAIL_PORT}
       - MAIL_SERVER=${MAIL_SERVER}
+      - REDIS_URL=${REDIS_URL}
     depends_on:
       - db
       - redis
