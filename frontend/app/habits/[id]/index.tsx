@@ -64,28 +64,29 @@ export default function HabitPage() {
         }
 
         const allWeeks = stats.weekly_stats;
-        const totalWeeks = allWeeks.length;
 
         // Calculate All-Time Stats
+        const totalSuccess = allWeeks.reduce((acc: number, curr: any) => acc + (curr.success_days || 0), 0);
+        const totalLogs = allWeeks.reduce((acc: number, curr: any) => acc + (curr.total_logs || 0), 0);
+
         const sumAvgValue = allWeeks.reduce((acc: number, curr: any) => acc + (curr.avg_value || 0), 0);
-        const sumSuccessRate = allWeeks.reduce((acc: number, curr: any) => acc + (curr.success_rate || 0), 0);
 
         const allTime = {
-            avg_value: totalWeeks > 0 ? sumAvgValue / totalWeeks : 0,
-            success_rate: totalWeeks > 0 ? sumSuccessRate / totalWeeks : 0
+            avg_value: allWeeks.length > 0 ? sumAvgValue / allWeeks.length : 0,
+            success_rate: totalLogs > 0 ? totalSuccess / totalLogs : 0
         };
 
         // Calculate Recent Stats (Last 2 Weeks)
         // Take the last two weeks from the array
         const lastTwoWeeks = allWeeks.slice(-2);
-        const countRecent = lastTwoWeeks.length;
 
+        const recentSuccess = lastTwoWeeks.reduce((acc: number, curr: any) => acc + (curr.success_days || 0), 0);
+        const recentLogs = lastTwoWeeks.reduce((acc: number, curr: any) => acc + (curr.total_logs || 0), 0);
         const sumRecentAvg = lastTwoWeeks.reduce((acc: number, curr: any) => acc + (curr.avg_value || 0), 0);
-        const sumRecentSuccess = lastTwoWeeks.reduce((acc: number, curr: any) => acc + (curr.success_rate || 0), 0);
 
-        const recent = countRecent > 0 ? {
-            avg_value: sumRecentAvg / countRecent,
-            success_rate: sumRecentSuccess / countRecent
+        const recent = lastTwoWeeks.length > 0 ? {
+            avg_value: sumRecentAvg / lastTwoWeeks.length,
+            success_rate: recentLogs > 0 ? recentSuccess / recentLogs : 0
         } : null;
 
         return {

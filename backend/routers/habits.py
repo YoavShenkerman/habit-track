@@ -143,7 +143,7 @@ def get_weekly_summary(habit_id: int, db: Session = Depends(get_db), current_use
 		success_days = sum(1 for v in values if v >= habit.target)
 		log_days = sum(1 for v in values)
 		log_rate = log_days / habit.frequency_per_week
-		success_rate = success_days / habit.frequency_per_week
+		success_rate = success_days / len(values)
 
 	else:
 		values = []
@@ -239,17 +239,19 @@ def get_habit_stats(habit_id: int, db: Session = Depends(get_db), current_user=D
 			data[key] = []
 		data[key].append(log.value)
 
-	weekly_stats = [
-		{
+	weekly_stats = []
+
+	for week, vals in data.items():
+		total_logs = len(vals)
+		success_count = sum(1 for v in vals if v >= habit.target)
+		success_rate = success_count / total_logs if total_logs > 0 else 0
+		weekly_stats.append({
 			"week": week,
-			"avg_value": sum(vals) / len(vals),
-			"success_days": sum(1 for v in vals if v >= habit.target),
-			"total_days": len(vals),
-			"log_rate" : len(vals) / habit.frequency_per_week,
-			"success_rate": sum(1 for v in vals if v >= habit.target) / len(vals)
-		}
-		for week, vals in data.items()
-	]
+			"avg_value": sum(vals) / total_logs,
+			"success_days": success_count,
+			"total_logs": total_logs,
+			"success_rate": success_rate
+		})
 
 	return {"habit_id": habit.id, "weekly_stats": weekly_stats}
 
